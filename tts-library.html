@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TTS Library — Snejpen.men</title>
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="tts.css">
+</head>
+<body>
+
+<header id="site-nav"></header>
+
+<main class="page">
+  <div class="tts">
+    <h1>TTS Library</h1>
+
+    <div class="tts-top">
+      <input class="tts-search" id="search" type="search" placeholder="Search TTS'es…" aria-label="Search TTS'es" maxlength="100" autocomplete="off">
+      <a class="tts-btn primary" href="tts-submit.html">Submit</a>
+      <a class="tts-btn" href="tts-leaderboard.html">Leaderboard</a>
+    </div>
+
+    <div class="tts-filters" id="filters" role="group" aria-label="Show">
+      <button class="tts-chip" type="button" data-service="" aria-pressed="true">Most recent</button>
+      <button class="tts-chip" type="button" data-service="Amazing TTS" aria-pressed="false">Amazing TTS</button>
+      <button class="tts-chip" type="button" data-service="TTS Monster" aria-pressed="false">TTS Monster</button>
+      <button class="tts-chip" type="button" data-service="Other" aria-pressed="false">Other</button>
+    </div>
+
+    <ul class="tts-list" id="list"></ul>
+    <p class="tts-status" id="status" aria-live="polite"></p>
+    <button class="tts-btn tts-more" id="more" type="button" hidden>Load more</button>
+  </div>
+</main>
+
+<script src="site.js"></script>
+<script src="tts-common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var T = window.TTS, voter = T.voterId();
+  var list = document.getElementById("list"), statusEl = document.getElementById("status");
+  var moreBtn = document.getElementById("more"), search = document.getElementById("search");
+  var service = "", query = "", offset = 0, token = 0, timer = null;
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg || "";
+    statusEl.className = "tts-status" + (isError ? " error" : "");
+  }
+
+  function copyText(text, btn) {
+    function done(ok) {
+      btn.textContent = ok ? "Copied!" : "Copy failed";
+      setTimeout(function () { btn.textContent = "Copy"; }, 1500);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      return;
+    }
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    done(ok);
+  }
+
+  function card(entry) {
+    var li = T.el("li", "tts-card");
+    var votes = T.el("div", "tts-votes");
+    var up = T.el("button", "tts-vote up", "▲");
+    var down = T.el("button", "tts-vote down", "▼");
+    var score = T.el("div", "tts-score");
+    up.type = down.type = "button";
+    up.setAttribute("aria-label", "Upvote");
+    down.setAttribute("aria-label", "Downvote");
+
+    function paint() {
+      score.textContent = String(entry.up - entry.down);
+      score.title = entry.up + " up, " + entry.down + " down";
+      up.setAttribute("aria-pressed", entry.my_vote === 1 ? "true" : "false");
+      down.setAttribute("aria-pressed", entry.my_vote === -1 ? "true" : "false");
+    }
+    function cast(value) {
+      var next = entry.my_vote === value ? 0 : value;   // clicking again takes the vote back
+      up.disabled = down.disabled = true;
+      T.api("/api/tts/" + entry.id + "/vote", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ voter: voter, value: next })
+      }).then(function (res) {
+        entry.up = res.up; entry.down = res.down; entry.my_vote = res.my_vote;
+      }).catch(function (err) { setStatus(err.message, true); })
+        .then(function () { up.disabled = down.disabled = false; paint(); });
+    }
+    up.addEventListener("click", function () { cast(1); });
+    down.addEventListener("click", function () { cast(-1); });
+    votes.appendChild(up); votes.appendChild(score); votes.appendChild(down);
+
+    var main = T.el("div", "tts-main");
+    main.appendChild(T.el("div", "tts-text", entry.text));   // plain text only, never HTML
+    var meta = T.el("div", "tts-meta");
+    meta.appendChild(T.el("span", "tts-badge", entry.service));
+    meta.appendChild(T.el("span", "", "Submitted by " + entry.author + " · " + T.when(entry.created_at)));
+    var copy = T.el("button", "tts-copy", "Copy");
+    copy.type = "button";
+    copy.addEventListener("click", function () { copyText(entry.text, copy); });
+    meta.appendChild(copy);
+    main.appendChild(meta);
+
+    li.appendChild(votes); li.appendChild(main);
+    paint();
+    return li;
+  }
+
+  function load(reset) {
+    if (reset) { offset = 0; list.textContent = ""; moreBtn.hidden = true; }
+    var mine = ++token;
+    setStatus("Loading…", false);
+    var params = new URLSearchParams({ voter: voter, offset: String(offset) });
+    if (service) params.set("service", service);
+    if (query) params.set("q", query);
+    T.api("/api/tts?" + params.toString()).then(function (res) {
+      if (mine !== token) return;   // a newer search replaced this one
+      res.entries.forEach(function (e) { list.appendChild(card(e)); });
+      offset += res.entries.length;
+      moreBtn.hidden = !res.has_more;
+      setStatus(list.children.length ? "" : (query || service ? "Nothing matches that." : "No TTS'es yet. Be the first to submit one."), false);
+    }).catch(function (err) {
+      if (mine === token) setStatus(err.message, true);
+    });
+  }
+
+  document.getElementById("filters").addEventListener("click", function (e) {
+    var b = e.target.closest(".tts-chip");
+    if (!b) return;
+    service = b.getAttribute("data-service");
+    Array.prototype.forEach.call(this.children, function (c) { c.setAttribute("aria-pressed", c === b ? "true" : "false"); });
+    load(true);
+  });
+  search.addEventListener("input", function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { query = search.value.trim(); load(true); }, 250);
+  });
+  moreBtn.addEventListener("click", function () { load(false); });
+
+  load(true);
+})();
+</script>
+</body>
+</html>

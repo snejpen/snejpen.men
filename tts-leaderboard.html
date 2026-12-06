@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TTS Leaderboard — Snejpen.men</title>
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="tts.css">
+</head>
+<body>
+
+<header id="site-nav"></header>
+
+<main class="page">
+  <div class="tts">
+    <h1>Leaderboard</h1>
+
+    <div class="tts-top">
+      <a class="tts-btn" href="tts-library.html">Back to the library</a>
+      <a class="tts-btn primary" href="tts-submit.html">Submit</a>
+    </div>
+
+    <div class="tts-board-grid">
+      <section class="tts-board"><h2>Most upvotes</h2><ol id="by-upvotes"></ol></section>
+      <section class="tts-board"><h2>Most submissions</h2><ol id="by-submissions"></ol></section>
+    </div>
+    <p class="tts-status" id="status" aria-live="polite"></p>
+  </div>
+</main>
+
+<script src="site.js"></script>
+<script src="tts-common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var T = window.TTS, statusEl = document.getElementById("status");
+
+  function fill(id, rows) {
+    var ol = document.getElementById(id);
+    ol.textContent = "";
+    if (!rows.length) { var p = T.el("li", "tts-empty", "Nothing here yet."); p.style.counterIncrement = "none"; ol.appendChild(p); return; }
+    rows.forEach(function (r) {
+      var li = T.el("li");
+      li.appendChild(T.el("span", "name", r.name));
+      li.appendChild(T.el("span", "total", String(r.total)));
+      ol.appendChild(li);
+    });
+  }
+
+  statusEl.textContent = "Loading…";
+  T.api("/api/tts/leaderboard").then(function (res) {
+    fill("by-upvotes", res.upvotes);
+    fill("by-submissions", res.submissions);
+    statusEl.textContent = "";
+  }).catch(function (err) {
+    statusEl.className = "tts-status error";
+    statusEl.textContent = err.message;
+  });
+})();
+</script>
+</body>
+</html>

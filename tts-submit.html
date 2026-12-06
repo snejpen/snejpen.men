@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submit a TTS — Snejpen.men</title>
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="tts.css">
+</head>
+<body>
+
+<header id="site-nav"></header>
+
+<main class="page">
+  <div class="tts">
+    <h1>Submit a TTS</h1>
+
+    <form class="tts-form" id="form" autocomplete="off">
+      <label>TTS
+        <textarea class="tts-field" id="text" maxlength="500" placeholder="Write your TTS…" required></textarea>
+        <span class="tts-count" id="count">0 / 500</span>
+      </label>
+      <label>TTS service
+        <select class="tts-field" id="service">
+          <option>Amazing TTS</option>
+          <option>TTS Monster</option>
+          <option>Other</option>
+        </select>
+      </label>
+      <label>Your name
+        <input class="tts-field" id="author" type="text" maxlength="30" placeholder="Shown as “Submitted by …”" required>
+      </label>
+      <div>
+        <button class="tts-btn primary" id="send" type="submit" disabled>Submit</button>
+        <a class="tts-btn" href="tts-library.html">Back to the library</a>
+      </div>
+      <p class="tts-status" id="status" aria-live="polite" style="padding:0;text-align:left"></p>
+    </form>
+  </div>
+</main>
+
+<script src="site.js"></script>
+<script src="tts-common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var T = window.TTS, MAX = 500;
+  var text = document.getElementById("text"), author = document.getElementById("author");
+  var service = document.getElementById("service"), count = document.getElementById("count");
+  var send = document.getElementById("send"), statusEl = document.getElementById("status");
+
+  author.value = T.safeGet("ttsAuthor");
+  var lastService = T.safeGet("ttsService");
+  if (["Amazing TTS", "TTS Monster", "Other"].indexOf(lastService) >= 0) service.value = lastService;
+
+  function update() {
+    var n = Array.from(text.value).length;
+    count.textContent = n + " / " + MAX;
+    count.classList.toggle("over", n > MAX);
+    send.disabled = !text.value.trim() || !author.value.trim() || n > MAX;
+  }
+  text.addEventListener("input", update);
+  author.addEventListener("input", update);
+
+  document.getElementById("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    send.disabled = true;
+    statusEl.className = "tts-status";
+    statusEl.textContent = "Sending…";
+    T.api("/api/tts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: text.value, service: service.value, author: author.value })
+    }).then(function () {
+      T.safeSet("ttsAuthor", author.value.trim());
+      T.safeSet("ttsService", service.value);
+      text.value = "";
+      statusEl.textContent = "Submitted! It's now in the library.";
+    }).catch(function (err) {
+      statusEl.className = "tts-status error";
+      statusEl.textContent = err.message;
+    }).then(update);
+  });
+  update();
+})();
+</script>
+</body>
+</html>

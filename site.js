@@ -34,6 +34,12 @@
             href: "wheel-spin.html",
             icon: "🎯",
             description: "Type your own options, one per line, and spin the wheel. Your list is saved for next time."
+          },
+          {
+            label: "TTS Library",
+            href: "tts-library.html",
+            icon: "🔊",
+            description: "Browse, search, vote on and submit TTS'es, with leaderboards."
           }
         ]
       },
