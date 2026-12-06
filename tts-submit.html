@@ -76,7 +76,7 @@
       T.safeSet("ttsAuthor", author.value.trim());
       T.safeSet("ttsService", service.value);
       text.value = "";
-      statusEl.textContent = "Submitted! It's now in the list.";
+      statusEl.textContent = "Thanks! Your TTS will show up once it has been approved.";
     }).catch(function (err) {
       statusEl.className = "tts-status error";
       statusEl.textContent = err.message;

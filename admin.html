@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin — Snejpen.men</title>
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="tts.css">
+<style>
+  .adm-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .adm-bar .tts-field { flex: 1 1 240px; width: auto; }
+  .adm-h { margin: 24px 0 10px; font-size: 18px; }
+  .adm-actions { display: flex; gap: 8px; margin-left: auto; }
+  .tts-btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+  .tts-btn.danger.armed { background: var(--danger); color: var(--on-primary); }
+  .adm-btn { padding: 4px 11px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header id="site-nav"></header>
+
+<main class="page">
+  <div class="tts">
+    <h1>Admin</h1>
+
+    <form class="adm-bar" id="login" autocomplete="off">
+      <input class="tts-field" id="token" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="off">
+      <button class="tts-btn primary" type="submit">Unlock</button>
+      <button class="tts-btn" id="lock" type="button" hidden>Lock</button>
+    </form>
+    <p class="tts-status" id="status" aria-live="polite"></p>
+
+    <div id="panels" hidden>
+      <h2 class="adm-h">Waiting for approval (<span id="pending-count">0</span>)</h2>
+      <ul class="tts-list" id="pending"></ul>
+      <h2 class="adm-h">Approved (<span id="approved-count">0</span>)</h2>
+      <ul class="tts-list" id="approved"></ul>
+    </div>
+  </div>
+</main>
+
+<script src="site.js"></script>
+<script src="tts-common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var T = window.TTS, token = "";
+  try { token = sessionStorage.getItem("adminToken") || ""; } catch (e) {}   // forgotten when the tab closes
+  var statusEl = document.getElementById("status"), panels = document.getElementById("panels");
+  var tokenInput = document.getElementById("token"), lockBtn = document.getElementById("lock");
+
+  function setStatus(msg, isError) { statusEl.textContent = msg || ""; statusEl.className = "tts-status" + (isError ? " error" : ""); }
+  function call(path, method) {
+    return T.api(path, { method: method || "GET", headers: { authorization: "Bearer " + token } });
+  }
+
+  function row(entry, isPending) {
+    var li = T.el("li", "tts-card");
+    var main = T.el("div", "tts-main");
+    main.appendChild(T.el("div", "tts-text", entry.text));
+    var meta = T.el("div", "tts-meta");
+    meta.appendChild(T.el("span", "tts-badge", entry.service));
+    var info = "Submitted by " + entry.author + " · " + T.when(entry.created_at);
+    if (!isPending) info += " · ▲" + entry.up + " ▼" + entry.down;
+    meta.appendChild(T.el("span", "", info));
+    var actions = T.el("div", "adm-actions");
+
+    if (isPending) {
+      var ok = T.el("button", "tts-btn primary adm-btn", "Approve");
+      ok.type = "button";
+      ok.addEventListener("click", function () {
+        ok.disabled = true;
+        call("/api/admin/tts/" + entry.id + "/approve", "POST").then(refresh).catch(fail);
+      });
+      actions.appendChild(ok);
+    }
+    var del = T.el("button", "tts-btn danger adm-btn", "Delete");
+    del.type = "button";
+    var armedTimer = null;
+    del.addEventListener("click", function () {
+      if (!del.classList.contains("armed")) {          // first click arms it, second click deletes
+        del.classList.add("armed"); del.textContent = "Really delete?";
+        armedTimer = setTimeout(function () { del.classList.remove("armed"); del.textContent = "Delete"; }, 4000);
+        return;
+      }
+      clearTimeout(armedTimer);
+      del.disabled = true;
+      call("/api/admin/tts/" + entry.id, "DELETE").then(refresh).catch(fail);
+    });
+    actions.appendChild(del);
+    meta.appendChild(actions);
+    main.appendChild(meta);
+    li.appendChild(main);
+    return li;
+  }
+
+  function fill(id, countId, rows, isPending, emptyText) {
+    var ul = document.getElementById(id);
+    ul.textContent = "";
+    document.getElementById(countId).textContent = String(rows.length);
+    if (!rows.length) { ul.appendChild(T.el("li", "tts-empty", emptyText)); return; }
+    rows.forEach(function (r) { ul.appendChild(row(r, isPending)); });
+  }
+
+  function lockUp(message) {
+    token = "";
+    try { sessionStorage.removeItem("adminToken"); } catch (e) {}
+    panels.hidden = true; lockBtn.hidden = true;
+    setStatus(message || "", !!message);
+  }
+  function fail(err) {
+    if (/token/i.test(err.message)) lockUp(err.message); else setStatus(err.message, true);
+  }
+
+  function refresh() {
+    return call("/api/admin/tts").then(function (res) {
+      fill("pending", "pending-count", res.pending, true, "Nothing waiting.");
+      fill("approved", "approved-count", res.approved, false, "Nothing approved yet.");
+      panels.hidden = false; lockBtn.hidden = false; setStatus("");
+    }).catch(fail);
+  }
+
+  document.getElementById("login").addEventListener("submit", function (e) {
+    e.preventDefault();
+    token = tokenInput.value.trim();
+    if (!token) return;
+    try { sessionStorage.setItem("adminToken", token); } catch (err) {}
+    tokenInput.value = "";
+    refresh();
+  });
+  lockBtn.addEventListener("click", function () { lockUp(""); });
+
+  if (token) refresh();
+})();
+</script>
+</body>
+</html>
