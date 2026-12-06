@@ -44,7 +44,13 @@
             label: "TTS",
             href: "tts-library.html",
             icon: "🔊",
-            description: "Browse, search, vote on and submit TTS'es, with leaderboards."
+            description: "Browse, search, vote on and submit TTS'es."
+          },
+          {
+            label: "ASCII Art",
+            href: "ascii-art.html",
+            icon: "🎨",
+            description: "Coming soon."
           }
         ]
       },
