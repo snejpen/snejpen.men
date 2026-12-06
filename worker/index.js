@@ -6,6 +6,7 @@ const MAX_AUTHOR = 30;         // characters in a name
 const MAX_QUERY = 100;         // characters in a search
 const MAX_BODY_BYTES = 4096;
 const PAGE_SIZE = 50;
+const MAX_PENDING = 200;       // stop taking new TTS'es while this many wait for approval
 const MAX_PER_MINUTE = 20;     // new TTS'es across all visitors, a simple brake against floods
 const LEADERBOARD_SIZE = 20;
 const VOTER_RE = /^[A-Za-z0-9-]{8,64}$/;
@@ -58,7 +59,22 @@ async function listEntries(url, env) {
   return json({ entries: results.slice(0, PAGE_SIZE), has_more: results.length > PAGE_SIZE });
 }
 
+// Per-visitor brake using Cloudflare's rate limiting binding (keyed by IP; nothing is stored).
+// If the binding isn't configured the check is simply skipped.
+async function tooFast(limiter, request) {
+  if (!limiter) return false;
+  const key = request.headers.get("cf-connecting-ip") || "unknown";
+  try {
+    const { success } = await limiter.limit({ key });
+    return !success;
+  } catch (err) {
+    return false;
+  }
+}
+const SLOW_DOWN = { error: "You're going too fast. Wait a minute and try again." };
+
 async function addEntry(request, env) {
+  if (await tooFast(env.SUBMIT_LIMITER, request)) return json(SLOW_DOWN, 429);
   const { body, error } = await readJson(request);
   if (error) return error;
 
@@ -70,6 +86,13 @@ async function addEntry(request, env) {
   if (!author) return json({ error: "Add your username." }, 400);
   if ([...author].length > MAX_AUTHOR) return json({ error: "Keep your username to " + MAX_AUTHOR + " characters or fewer." }, 400);
   if (!SERVICES.includes(service)) return json({ error: "Pick a TTS service." }, 400);
+
+  const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM tts_entries WHERE approved = 0").first();
+  if (pending && pending.n >= MAX_PENDING) {
+    return json({ error: "Submissions are paused while the backlog is reviewed. Try again later." }, 503);
+  }
+  const same = await env.DB.prepare("SELECT id FROM tts_entries WHERE lower(text) = lower(?) LIMIT 1").bind(text).first();
+  if (same) return json({ error: "That TTS has already been submitted." }, 409);
 
   const recent = await env.DB
     .prepare("SELECT COUNT(*) AS n FROM tts_entries WHERE created_at > datetime('now', '-1 minute')")
@@ -86,6 +109,7 @@ async function addEntry(request, env) {
 }
 
 async function vote(id, request, env) {
+  if (await tooFast(env.VOTE_LIMITER, request)) return json(SLOW_DOWN, 429);
   const { body, error } = await readJson(request);
   if (error) return error;
   if (!VOTER_RE.test(body.voter || "")) return json({ error: "Missing voter id." }, 400);
