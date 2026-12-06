@@ -57,12 +57,6 @@
             href: "obs-overlay.html",
             icon: "🎬",
             description: "A testing page for OBS overlays. Work in progress."
-          },
-          {
-            label: "Text snippets",
-            href: "snippets.html",
-            icon: "💬",
-            description: "Submit short text snippets and read what others wrote. Work in progress."
           }
         ]
       },
