@@ -38,6 +38,14 @@
         ]
       },
       {
+        label: "TTS Library",
+        items: [
+          { label: "Amazing TTS", href: "amazing-tts.html", icon: "🗣️", description: "Coming soon." },
+          { label: "TTS Monster", href: "tts-monster.html", icon: "👹", description: "Coming soon." },
+          { label: "Leaderboard", href: "tts-leaderboard.html", icon: "🏆", description: "Coming soon." }
+        ]
+      },
+      {
         label: "Downloads",
         items: [
           {
