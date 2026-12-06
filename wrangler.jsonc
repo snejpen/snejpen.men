@@ -1,0 +1,18 @@
+{
+  "name": "men",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-06",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    // everything else is served straight from the files; only /api/* runs the Worker first
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "snejpendb",
+      "database_id": "ddce7d87-bde2-4fd9-ae32-a27c3dadd52e"
+    }
+  ]
+}

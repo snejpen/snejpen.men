@@ -1,0 +1,9 @@
+# files that should not be published as part of the website
+worker
+wrangler.jsonc
+.assetsignore
+.git
+.github
+node_modules
+*.zip
+*.md
