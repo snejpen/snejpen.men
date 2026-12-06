@@ -1,6 +1,6 @@
-// Snejpen.men Worker: serves the TTS Library API under /api/*. Everything else is static files.
+// Snejpen.men Worker: serves the TTS API under /api/*. Everything else is static files.
 
-const SERVICES = ["Amazing TTS", "TTS Monster", "Other"];
+const SERVICES = ["Amazing TTS", "TTS Monster", "Tangia", "Other"];
 const MAX_TEXT = 500;          // characters per TTS
 const MAX_AUTHOR = 30;         // characters in a name
 const MAX_QUERY = 100;         // characters in a search

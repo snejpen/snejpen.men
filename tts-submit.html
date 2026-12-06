@@ -24,6 +24,7 @@
         <select class="tts-field" id="service">
           <option>Amazing TTS</option>
           <option>TTS Monster</option>
+          <option>Tangia</option>
           <option>Other</option>
         </select>
       </label>
@@ -32,7 +33,7 @@
       </label>
       <div>
         <button class="tts-btn primary" id="send" type="submit" disabled>Submit</button>
-        <a class="tts-btn" href="tts-library.html">Back to the library</a>
+        <a class="tts-btn" href="tts-library.html">Back to TTS</a>
       </div>
       <p class="tts-status" id="status" aria-live="polite" style="padding:0;text-align:left"></p>
     </form>
@@ -51,7 +52,7 @@
 
   author.value = T.safeGet("ttsAuthor");
   var lastService = T.safeGet("ttsService");
-  if (["Amazing TTS", "TTS Monster", "Other"].indexOf(lastService) >= 0) service.value = lastService;
+  if (["Amazing TTS", "TTS Monster", "Tangia", "Other"].indexOf(lastService) >= 0) service.value = lastService;
 
   function update() {
     var n = Array.from(text.value).length;
@@ -75,7 +76,7 @@
       T.safeSet("ttsAuthor", author.value.trim());
       T.safeSet("ttsService", service.value);
       text.value = "";
-      statusEl.textContent = "Submitted! It's now in the library.";
+      statusEl.textContent = "Submitted! It's now in the list.";
     }).catch(function (err) {
       statusEl.className = "tts-status error";
       statusEl.textContent = err.message;

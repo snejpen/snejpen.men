@@ -4,7 +4,7 @@
 CREATE TABLE tts_entries (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   text       TEXT NOT NULL,
-  service    TEXT NOT NULL CHECK (service IN ('Amazing TTS', 'TTS Monster', 'Other')),
+  service    TEXT NOT NULL CHECK (service IN ('Amazing TTS', 'TTS Monster', 'Tangia', 'Other')),
   author     TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
