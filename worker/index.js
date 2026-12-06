@@ -67,8 +67,8 @@ async function addEntry(request, env) {
   const service = body.service;
   if (!text) return json({ error: "Write the TTS first." }, 400);
   if ([...text].length > MAX_TEXT) return json({ error: "Keep the TTS to " + MAX_TEXT + " characters or fewer." }, 400);
-  if (!author) return json({ error: "Add your name." }, 400);
-  if ([...author].length > MAX_AUTHOR) return json({ error: "Keep your name to " + MAX_AUTHOR + " characters or fewer." }, 400);
+  if (!author) return json({ error: "Add your username." }, 400);
+  if ([...author].length > MAX_AUTHOR) return json({ error: "Keep your username to " + MAX_AUTHOR + " characters or fewer." }, 400);
   if (!SERVICES.includes(service)) return json({ error: "Pick a TTS service." }, 400);
 
   const recent = await env.DB

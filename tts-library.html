@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TTS — Snejpen.men</title>
+<title>TTS Library — Snejpen.men</title>
 <link rel="stylesheet" href="site.css">
 <link rel="stylesheet" href="tts.css">
 </head>
@@ -13,7 +13,7 @@
 
 <main class="page">
   <div class="tts">
-    <h1>TTS</h1>
+    <h1>TTS Library</h1>
 
     <div class="tts-top">
       <input class="tts-search" id="search" type="search" placeholder="Search TTS'es…" aria-label="Search TTS'es" maxlength="100" autocomplete="off">
@@ -21,13 +21,15 @@
       <a class="tts-btn" href="tts-leaderboard.html">Leaderboard</a>
     </div>
 
-    <div class="tts-filters" id="filters" role="group" aria-label="Show">
-      <button class="tts-chip" type="button" data-service="" aria-pressed="true">Most recent</button>
-      <button class="tts-chip" type="button" data-service="Amazing TTS" aria-pressed="false">Amazing TTS</button>
-      <button class="tts-chip" type="button" data-service="TTS Monster" aria-pressed="false">TTS Monster</button>
-      <button class="tts-chip" type="button" data-service="Tangia" aria-pressed="false">Tangia</button>
-      <button class="tts-chip" type="button" data-service="Other" aria-pressed="false">Other</button>
-    </div>
+    <label class="tts-filter-row">Service
+      <select class="tts-field" id="filter">
+        <option value="" selected>Any</option>
+        <option>Amazing TTS</option>
+        <option>TTS Monster</option>
+        <option>Tangia</option>
+        <option>Other</option>
+      </select>
+    </label>
 
     <ul class="tts-list" id="list"></ul>
     <p class="tts-status" id="status" aria-live="polite"></p>
@@ -134,11 +136,8 @@
     });
   }
 
-  document.getElementById("filters").addEventListener("click", function (e) {
-    var b = e.target.closest(".tts-chip");
-    if (!b) return;
-    service = b.getAttribute("data-service");
-    Array.prototype.forEach.call(this.children, function (c) { c.setAttribute("aria-pressed", c === b ? "true" : "false"); });
+  document.getElementById("filter").addEventListener("change", function () {
+    service = this.value;
     load(true);
   });
   search.addEventListener("input", function () {
