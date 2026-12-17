@@ -106,7 +106,7 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker', 'vibe', 'poop'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', poop: 'Apoopey & Doodoofeenee' } },
+  run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
   // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
   vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
     pistol: { aim: .55, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
@@ -117,23 +117,6 @@ const CFG = {
     volley: { at: .66, lanes: 8, aim: 2.0, fire: .3, gap: .45, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
-  // Apoopey & Doodoofeenee: two poops, one shared health bar. damage 1 = half a heart. Times in seconds.
-  poop: { hp: 2200, scale: .9,
-    ap: { walkSpeed: 55, walkTime: [1.3, 2.2] },    // Apoopey: big and slow
-    dd: { walkSpeed: 105, walkTime: [.9, 1.6] },    // Doodoofeenee: small and quick
-    // Apoopey's plop: leaps onto where you stood, splat (radius), leaves a puddle that slows you to `slow` for `puddle` s
-    plop: { crouch: .45, rise: .3, hang: .6, fall: .15, height: 380, radius: 85, damage: 2, puddle: 5, puddleR: 72, slow: .55 },
-    // Apoopey's gas: strains, then lets out `count` stink clouds that drift after you (steer = how hard they turn)
-    gas: { windup: .7, count: 3, speed: 75, steer: 160, life: 5.5, r: 34, damage: 1 },
-    // Doodoofeenee's nugget spray: a fan of `count` nuggets (spread = half the fan, radians)
-    spray: { windup: .45, count: 7, spread: .55, speed: 300, damage: 1 },
-    // Doodoofeenee's skid: dash line, then a dash through you; the skid mark hurts for `trail` s
-    skid: { aim: .75, dist: 560, speed: 640, trail: 2.2, damage: 2 },
-    // at 50%: both jump out, the floor becomes a toilet flush pulling you to the drain while nugget spirals spin out
-    // (arms spiral arms, a nugget every `rate` s, `holes` gaps out of every `every`), then they drop back in
-    flush: { at: .5, leave: .6, warm: 1, time: 6.5, back: .7, pull: 70, spin: .55, arms: 3, rate: .13, every: 7, holes: 2, speed: 190, drainR: 42, damage: 2 },
-    // at 25%: diarrhea mode, everything `speed` times faster and they stop taking turns
-    frenzy: { at: .25, speed: 1.3 } },
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -492,33 +475,6 @@ const ROOMS = {
       }
       f.fillStyle = '#e8434f18'; f.fillRect(W, A.h / 2 - 2, A.w - 2 * W, 4);   // floor marking
     }
-  }),
-  poop: makeRoom({
-    // grimy public restroom: murky green tiles, stains, toilets along the top wall, a floor drain in the middle
-    seed: 23, grout: '#171a10', tiles: ['#2b3121', '#2f3524', '#283020', '#323826'], wall: '#3a3828', brick: '#4e4a34', light: '#a8d14a', torches: corners,
-    extra: (f, rnd) => {
-      for (let i = 0; i < 9; i++) {   // brown stains
-        const x = 80 + rnd() * 800, y = 120 + rnd() * 400, r = 14 + rnd() * 26;
-        f.fillStyle = '#4a2e1430'; f.beginPath(); f.ellipse(x, y, r, r * .55, rnd() * 3, 0, TAU); f.fill();
-        f.fillStyle = '#4a2e1422'; f.beginPath(); f.ellipse(x + r * .5, y + 3, r * .5, r * .3, 0, 0, TAU); f.fill();
-      }
-      const toilet = (x, y) => {
-        f.fillStyle = '#0005'; f.beginPath(); f.ellipse(x, y + 62, 26, 7, 0, 0, TAU); f.fill();
-        f.fillStyle = '#c9c7b8'; f.fillRect(x - 20, y, 40, 22);                                   // tank
-        f.fillStyle = '#e4e2d4'; f.fillRect(x - 20, y, 40, 4); f.fillStyle = '#9a988a'; f.fillRect(x + 8, y + 7, 8, 3);
-        f.fillStyle = '#d8d6c8'; f.beginPath(); f.ellipse(x, y + 38, 22, 17, 0, 0, TAU); f.fill();   // bowl
-        f.fillStyle = '#4f6b5c'; f.beginPath(); f.ellipse(x, y + 37, 14, 10, 0, 0, TAU); f.fill();
-        f.fillStyle = '#5a3214'; f.beginPath(); f.ellipse(x + 3, y + 39, 6, 4, 0, 0, TAU); f.fill();
-        f.fillStyle = '#b5b3a4'; f.fillRect(x - 9, y + 52, 18, 10);
-      };
-      // kept clear of the health bar, the timer and the hearts
-      for (const [x, y] of [[96, W + 4], [166, W + 4], [794, A.h - W - 66], [864, A.h - W - 66]]) toilet(x, y);
-      // floor drain where the flush happens
-      const dx = A.w / 2, dy = A.h / 2 + 20;
-      f.fillStyle = '#1a1d14'; f.beginPath(); f.ellipse(dx, dy, 30, 21, 0, 0, TAU); f.fill();
-      f.strokeStyle = '#59604c'; f.lineWidth = 3; f.stroke();
-      f.fillStyle = '#59604c'; for (let i = -2; i <= 2; i++) f.fillRect(dx + i * 9 - 1.5, dy - 14, 3, 28);
-    }
   })
 };
 
@@ -567,8 +523,7 @@ const player = {
     if (dx || dy) {
       const len = Math.hypot(dx, dy); dx /= len; dy /= len;
       this.face = { x: dx, y: dy };
-      const sp = CFG.player.speed * (scene === 'boss' && B.slowAt ? B.slowAt(this.x, this.y) : 1);   // poop puddles slow you down
-      this.x += dx * sp * dt; this.y += dy * sp * dt;
+      this.x += dx * CFG.player.speed * dt; this.y += dy * CFG.player.speed * dt;
       this.step += dt * 12;
     }
     this.x = clamp(this.x, W + this.r, A.w - W - this.r);
@@ -1334,13 +1289,7 @@ function updateShots(dt) {
 function drawShots() {
   for (const s of shots) {
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
-    if (s.kind === 'nugget') {   // a little rolling poop nugget
-      ctx.rotate(-s.a + now * 9 + s.spin);
-      ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(0, 9, 6, 2, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#2a1508'; ctx.beginPath(); ctx.ellipse(0, 0, s.r + 2, s.r + .5, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#7b4521'; ctx.beginPath(); ctx.ellipse(0, 0, s.r + .5, s.r - 1, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#b5743e'; ctx.beginPath(); ctx.ellipse(-2, -2, 2.6, 1.6, 0, 0, TAU); ctx.fill();
-    } else if (s.kind === 'knife') {
+    if (s.kind === 'knife') {
       ctx.fillStyle = '#0006'; ctx.fillRect(-10, 12, 20, 3);
       ctx.fillStyle = '#2b2b33'; ctx.fillRect(-11, -2, 7, 4);
       ctx.fillStyle = '#dfe6ee'; poly(ctx, [-4, -3, 12, 0, -4, 3]);
@@ -1410,491 +1359,6 @@ function drawSplash() {
   }
 }
 
-// ---------- Apoopey & Doodoofeenee: two poops, one shared health bar ----------
-// Sprite: front view, feet at origin, painted style like the others (gradient shading, warm rim light).
-// who: 'ap' = Apoopey (big, dark brown, bowler hat, angry brows, a corn kernel),
-//      'dd' = Doodoofeenee (smaller, caramel, curled tip with a pink bow, lashes, red lips, pink shoes).
-// pose: 'idle', 'strain' (eyes squeezed, red cheeks, shaking: the gas), 'throw' (arms up), 'dash' (arms back).
-function drawPoop(c, x, y, s, t, flash = 0, who = 'ap', pose = 'idle') {
-  const F = flash > 0, ap = who === 'ap';
-  c.save(); c.translate(x, y); c.scale(s, s); c.lineJoin = c.lineCap = 'round';
-  const P = ap ? { d: '#43230f', m: '#7b4521', l: '#b5743e', o: '#2a1508', hi: '#ffd9a870', line: '#c98a50' }
-               : { d: '#6c401c', m: '#a8692f', l: '#e4a866', o: '#40230c', hi: '#fff0d080', line: '#f0bd80' };
-  if (F) Object.assign(P, { d: '#8f5e34', m: '#c48c5a', l: '#f0c896', line: '#ffe8c8' });   // hit flash: a lighter, warmer brown
-  const grad = (x0, x1) => { const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, P.d); g.addColorStop(.5, P.m); g.addColorStop(1, P.l); return g; };
-  const shape = (fill, path, outline = P.o, w = 3) => {
-    if (outline) { path(); c.strokeStyle = outline; c.lineWidth = w; c.stroke(); }
-    path(); c.fillStyle = fill; c.fill();
-    if (!F) { c.save(); path(); c.clip(); c.translate(-3, 3.5); path(); c.strokeStyle = P.hi; c.lineWidth = 3; c.stroke(); c.restore(); }
-  };
-  const ell = (ex, ey, w, h, r = 0) => () => { c.beginPath(); c.ellipse(ex, ey, w, h, r, 0, TAU); };
-  const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.stroke(); };
-  const strain = pose === 'strain', jit = strain ? Math.sin(t * 70) * 1.3 : 0;
-  const wob = i => Math.sin(t * 3.2 - i * .8) * (.6 + i * 1.2) + jit * (i + 1) * .5;   // higher tiers wobble more, like jelly
-  // tiers: [centre y, half width, half height], bottom to top
-  const T = ap ? [[-27, 60, 28], [-63, 47, 23], [-93, 33, 18]] : [[-21, 46, 22], [-50, 35, 18], [-73, 24, 14]];
-  const [b0, b1, b2] = T;
-  // little feet: dark stubs for him, pink shoes for her
-  for (const d of [-1, 1]) shape(F ? (ap ? '#6a4020' : '#ffb0d6') : ap ? '#2e1709' : '#ff7fb8', ell(d * (ap ? 27 : 18), -3, ap ? 13 : 9, ap ? 6 : 5), ap ? '#160a03' : '#b8407a', 2);
-  // stubby arms
-  const arm = (d, ax, ay, r) => shape(grad(ax - 10, ax + 10), ell(ax, ay, ap ? 13 : 10, ap ? 7.5 : 6, r));
-  const W0 = b0[1];
-  const arms = {
-    idle: [[-1, -W0 - 3, b0[0] - 2, .55], [1, W0 + 3, b0[0] - 2, -.55]],
-    strain: [[-1, -W0 + 2, b0[0] + 6, 1.2], [1, W0 - 2, b0[0] + 6, -1.2]],
-    throw: [[-1, -W0 + 4, b1[0] - 18, -1.1], [1, W0 - 4, b1[0] - 18, 1.1]],
-    dash: [[-1, -W0 - 6, b0[0] - 10, .2], [1, -W0 + 2, b0[0] + 8, .5]]
-  }[pose] || [];
-  const back = arms.filter(a => pose === 'throw');
-  back.forEach(a => arm(...a));
-  // the swirl: three soft tiers, each one overlapping the one below
-  T.forEach(([ty, w, h], i) => {
-    const ox = wob(i);
-    shape(grad(ox - w, ox + w), ell(ox, ty, w, h));
-    if (!F) line(P.line + '99', 2.2, [ox - w * .72, ty + h * .25, ox - w * .1, ty - h * .55, ox + w * .62, ty - h * .5]);   // swirl highlight
-  });
-  if (pose !== 'throw') arms.forEach(a => arm(...a));
-  if (!F && ap) {   // a corn kernel, and a few darker specks
-    c.save(); c.translate(wob(0) + 30, b0[0] + 6); c.rotate(.5);
-    c.fillStyle = '#f3c63a'; c.beginPath(); c.ellipse(0, 0, 5, 3.6, 0, 0, TAU); c.fill();
-    c.fillStyle = '#fff1a8'; c.beginPath(); c.ellipse(-1.4, -1, 1.8, 1.1, 0, 0, TAU); c.fill(); c.restore();
-    c.fillStyle = '#2a1508'; for (const [sx, sy] of [[-34, -16], [-26, -10], [18, -70], [-8, -96]]) { c.beginPath(); c.arc(sx + wob(sy < -80 ? 2 : sy < -45 ? 1 : 0), sy, 1.6, 0, TAU); c.fill(); }
-  }
-  // face: eyes on the middle tier, mouth on the bottom one
-  const fx = wob(1), ey = ap ? -66 : -52, my = ap ? -40 : -30, ew = ap ? 9 : 8.5, eh = ap ? 10.5 : 11, gap = ap ? 15 : 13;
-  if (strain) {   // squeezed shut: > <
-    for (const d of [-1, 1]) line(F ? '#ccc' : '#1a0c04', 3, [fx + d * (gap + 6), ey - 6, fx + d * (gap - 4), ey - 1, fx + d * (gap + 6), ey + 4]);
-    if (!F) { c.fillStyle = '#ff4a4a66'; for (const d of [-1, 1]) { c.beginPath(); c.ellipse(fx + d * (gap + 10), my - 6, 9, 5, 0, 0, TAU); c.fill(); } }
-  } else {
-    const look = Math.sin(t * .9) * 2;
-    for (const d of [-1, 1]) {
-      c.fillStyle = '#fffaf0'; c.beginPath(); c.ellipse(fx + d * gap, ey, ew, eh, 0, 0, TAU); c.fill();
-      if (!F) { c.strokeStyle = P.o; c.lineWidth = 1.5; c.stroke(); }
-      c.fillStyle = F ? '#999' : '#140904'; c.beginPath(); c.arc(fx + d * gap + look, ey + 2, ap ? 4.6 : 5.4, 0, TAU); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(fx + d * gap + look - 1.6, ey - .2, ap ? 1.5 : 2, 0, TAU); c.fill();
-      if (!ap) for (let k = 0; k < 3; k++) line(F ? '#ccc' : '#140904', 1.6, [fx + d * (gap + 3 + k * 2.6), ey - eh + 2 + k * 1.2, fx + d * (gap + 6 + k * 3), ey - eh - 2 + k * 1.2, fx + d * (gap + 8 + k * 3.4), ey - eh - 4 + k * 2.2]);
-    }
-  }
-  if (ap) {   // thick angry brows, then a grumpy toothy grimace
-    for (const d of [-1, 1]) line(F ? '#ccc' : '#1a0c04', 4.5, [fx + d * (gap + 11), ey - 17, fx + d * (gap + 2), ey - 16, fx + d * 4, ey - 9]);
-    const mw = strain ? 16 : 17, mh = strain ? 5 : 9, mx = wob(0);
-    c.fillStyle = F ? '#ccc' : '#2a0d08'; c.beginPath(); c.roundRect(mx - mw, my - mh / 2, mw * 2, mh, 4); c.fill();
-    c.fillStyle = '#fff6e0'; c.fillRect(mx - mw + 3, my - mh / 2 + 1, mw * 2 - 6, strain ? 3 : 3.5);
-    if (!strain) { c.fillRect(mx - mw + 5, my + mh / 2 - 3, mw * 2 - 10, 2); c.fillStyle = '#2a0d08'; for (let k = -2; k <= 2; k++) c.fillRect(mx + k * 6 - .5, my - mh / 2 + 1, 1, 3.5); }
-  } else {        // blush, red lips
-    const mx = wob(0);
-    if (!F && !strain) { c.fillStyle = '#ff6fa866'; for (const d of [-1, 1]) { c.beginPath(); c.ellipse(mx + d * 24, my - 6, 7, 4, 0, 0, TAU); c.fill(); } }
-    c.fillStyle = F ? '#ddd' : '#e0284f';
-    c.beginPath(); c.moveTo(mx - 9, my); c.quadraticCurveTo(mx - 5, my - 5, mx, my - 2); c.quadraticCurveTo(mx + 5, my - 5, mx + 9, my);
-    c.quadraticCurveTo(mx, my + (strain ? 3 : 7), mx - 9, my); c.fill();
-    if (!F) { c.fillStyle = '#ff9ab4'; c.beginPath(); c.ellipse(mx - 2, my + 2, 3, 1.3, 0, 0, TAU); c.fill(); }
-  }
-  // on top: his bowler hat / her curled tip and bow
-  if (ap) {
-    const hx = wob(2) + 3, hy = b2[0] - b2[2] + 3;
-    c.save(); c.translate(hx, hy); c.rotate(-.13);
-    c.fillStyle = F ? '#ddd' : '#16131a'; c.beginPath(); c.ellipse(0, 0, 25, 5.5, 0, 0, TAU); c.fill();
-    c.beginPath(); c.moveTo(-15, 0); c.quadraticCurveTo(-16, -22, 0, -23); c.quadraticCurveTo(16, -22, 15, 0); c.closePath(); c.fill();
-    c.fillStyle = F ? '#bbb' : '#5c2a1c'; c.fillRect(-15.5, -6, 31, 4.5);
-    if (!F) { c.strokeStyle = '#ffffff30'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, -16); c.quadraticCurveTo(-6, -20, 0, -20); c.stroke(); }
-    c.restore();
-  } else {
-    const tx = wob(3), ty = b2[0] - b2[2] + 4;
-    shape(grad(tx - 14, tx + 16), () => {
-      c.beginPath(); c.moveTo(tx - 14, ty + 4); c.quadraticCurveTo(tx - 11, ty - 12, tx + 3, ty - 15);
-      c.quadraticCurveTo(tx + 13, ty - 18, tx + 9, ty - 27); c.quadraticCurveTo(tx + 21, ty - 16, tx + 11, ty - 6);
-      c.quadraticCurveTo(tx + 6, ty + 1, tx + 14, ty + 4); c.closePath();
-    });
-    // pink bow
-    const bx = tx - 12, by = ty - 6;
-    c.fillStyle = F ? '#fff' : '#ff5fa2';
-    c.beginPath(); c.moveTo(bx, by); c.lineTo(bx - 11, by - 8); c.lineTo(bx - 10, by + 7); c.closePath(); c.moveTo(bx, by); c.lineTo(bx + 11, by - 8); c.lineTo(bx + 10, by + 7); c.closePath(); c.fill();
-    if (!F) { c.fillStyle = '#ffb3d2'; c.beginPath(); c.moveTo(bx - 2, by - 1); c.lineTo(bx - 8, by - 5); c.lineTo(bx - 8, by - 2); c.closePath(); c.fill(); }
-    c.fillStyle = F ? '#eee' : '#d6307a'; c.beginPath(); c.arc(bx, by, 3, 0, TAU); c.fill();
-  }
-  c.restore();
-}
-// stink lines and flies around a poop (drawn in world space)
-function drawStink(c, x, y, h, t, seed, a = 1) {
-  c.save(); c.globalAlpha = a * .7; c.strokeStyle = '#a8d14a'; c.lineWidth = 2.4; c.lineCap = 'round';
-  for (let i = 0; i < 3; i++) {
-    const k = ((t * .55 + i / 3 + seed) % 1), sx = x + (i - 1) * 16, sy = y - h - 4 - k * 34;
-    c.globalAlpha = a * .7 * Math.sin(Math.PI * k);
-    c.beginPath(); c.moveTo(sx, sy + 16);
-    for (let j = 1; j <= 4; j++) c.lineTo(sx + Math.sin(t * 4 + j * 1.6 + i) * 4, sy + 16 - j * 5);
-    c.stroke();
-  }
-  c.globalAlpha = a;
-  for (let i = 0; i < 3; i++) {   // flies buzzing around
-    const an = t * (2.4 + i * .5) + i * 2.1 + seed * 7, fx = x + Math.cos(an) * (h * .45 + i * 6), fy = y - h * .7 + Math.sin(an * 1.7) * h * .3;
-    c.fillStyle = '#ffffff99'; const fl = (t * 40 + i) % 2 < 1 ? 3 : 1.6;
-    c.beginPath(); c.ellipse(fx - 2, fy - 2.5, 2.2, fl, -.5, 0, TAU); c.ellipse(fx + 2, fy - 2.5, 2.2, fl, .5, 0, TAU); c.fill();
-    c.fillStyle = '#111'; c.beginPath(); c.arc(fx, fy, 2.2, 0, TAU); c.fill();
-  }
-  c.restore();
-}
-
-const PP = CFG.poop, PL = PP.plop, PG = PP.gas, PS = PP.spray, PK = PP.skid, PF = PP.flush, PZ = PP.frenzy;
-// hitboxes in sprite units, like GOMEL_BOX: feet to the top of the hat / tip
-const POOP_BOX = { ap: { top: 135, hw: 58 }, dd: { top: 106, hw: 44 } };
-const puddles = [], clouds = [], skids = [];
-const FLUSH_C = { x: A.w / 2, y: A.h / 2 + 20 };
-// Apoopey (big, slow: plop slam that leaves a slowing puddle, stink clouds that follow you) and
-// Doodoofeenee (small, quick: nugget spray, skid dash that leaves a skid mark). Normally they take turns;
-// at PF.at the toilet flushes (both leave, a vortex pulls you to the drain while nugget spirals spin out),
-// at PZ.at they go into a frenzy: faster, and both can attack at once.
-const poopBody = who => ({ who, x: 0, y: 0, z: 0, state: 'walk', st: 0, dest: null, walkT: 1, hitT: 0, dir: 1, last: null, squash: 0, walk: 0, tgt: null, from: null, aimA: 0, n: 0 });
-const duo = {
-  maxHp: PP.hp, hp: PP.hp, down: 0, flushed: false, frenzy: false, flush: null, hitBody: null,
-  bodies: [poopBody('ap'), poopBody('dd')],
-  get ap() { return this.bodies[0]; }, get dd() { return this.bodies[1]; },
-  get x() { return (this.ap.x + this.dd.x) / 2; }, get y() { return (this.ap.y + this.dd.y) / 2; },
-  get cx() { return this.x; }, get cy() { return this.y - 50; }, get r() { return 40; }, z: 0,
-  get airborne() { return false; },
-  gone(b) { return b.z > 30 || ['leave', 'away'].includes(b.state); },
-  reset() {
-    Object.assign(this, { hp: this.maxHp, down: 0, flushed: false, frenzy: false, flush: null, hitBody: null });
-    Object.assign(this.ap, poopBody('ap'), { x: 330, y: 250, walkT: 1.6 });
-    Object.assign(this.dd, poopBody('dd'), { x: 630, y: 250, walkT: .7 });
-    puddles.length = clouds.length = skids.length = shots.length = 0;
-  },
-  hitTest(b) {
-    for (const p of this.bodies) {
-      const bx = POOP_BOX[p.who];
-      if (!this.gone(p) && boxHit(b, p.x, p.y - p.z - bx.top * PP.scale, p.y - p.z, bx.hw * PP.scale)) { this.hitBody = p; return true; }
-    }
-    return false;
-  },
-  hit(b) {
-    const p = this.hitBody;
-    if (this.down || !p || this.gone(p)) return false;
-    this.hp = Math.max(0, this.hp - b.dmg); p.hitT = .07;
-    pops.push({ x: p.x + (Math.random() - .5) * 30, y: p.y - p.z - 110 * PP.scale, t: .6, txt: b.dmg });
-    if (this.hp === 0) this.die();
-    return true;
-  },
-  die() {
-    this.down = .001; this.flush = null; shots.length = clouds.length = 0;
-    for (const p of this.bodies) { p.z = 0; p.state = 'dead'; }
-    bossDefeated('poop');
-  },
-  kill() { if (!this.down) { this.hp = 0; this.die(); } },
-  set(p, state) { p.state = state; p.st = 0; },
-  other(p) { return p === this.ap ? this.dd : this.ap; },
-  spot(p) { const m = 100; return { x: m + Math.random() * (A.w - 2 * m), y: m + 50 + Math.random() * (A.h - 2 * m - 70) }; },
-  fast() { return this.frenzy ? PZ.speed : 1; },
-  walkOn(p, t = 0) {
-    const [a, b] = PP[p.who].walkTime;
-    p.walkT = (t + a + Math.random() * (b - a)) / this.fast(); p.dest = null; this.set(p, 'walk');
-  },
-  // brown splat: droplets and a few rings, reusing the Tidebreaker's splash particles
-  splat(x, y, n = 40) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * TAU, v = 30 + Math.random() * 220;
-      splash.push({ x, y, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .55, vz: 150 + Math.random() * 380, s: 2 + Math.random() * 4, c: ['#5a3214', '#7b4521', '#a8692f'][Math.random() * 3 | 0] });
-    }
-    ripples.push({ x, y, r: 10, t: 0, life: .6 });
-  },
-  slowAt(x, y) { return puddles.some(u => ((x - u.x) / u.r) ** 2 + ((y - u.y) / (u.r * .55)) ** 2 < 1) ? PL.slow : 1; },
-  toPlayer(x, y) { return Math.atan2(player.y - 12 - y, player.x - x); },
-  pickMove(p) {
-    const moves = (p.who === 'ap' ? ['plop', 'gas'] : ['spray', 'skid']).filter(m => m !== p.last || Math.random() < .3);
-    const m = p.last = moves[Math.random() * moves.length | 0];
-    p.dir = player.x < p.x ? -1 : 1;
-    if (m === 'plop') this.set(p, 'crouch');
-    else if (m === 'gas') this.set(p, 'strain');
-    else if (m === 'spray') { p.n = 0; this.set(p, 'throw'); }
-    else {
-      // dash through where the player is now, on to a point past them
-      const a = this.toPlayer(p.x, p.y - 20), x0 = W + 40, x1 = A.w - W - 40, y0 = W + 70, y1 = A.h - W - 20;
-      let d = PK.dist; const ex = () => p.x + Math.cos(a) * d, ey = () => p.y + Math.sin(a) * d;
-      while (d > 80 && (ex() < x0 || ex() > x1 || ey() < y0 || ey() > y1)) d -= 10;
-      p.from = { x: p.x, y: p.y }; p.tgt = { x: clamp(ex(), x0, x1), y: clamp(ey(), y0, y1) }; this.set(p, 'aim');
-    }
-  },
-  update(dt) {
-    for (const p of this.bodies) p.hitT -= dt;
-    this.hazards(dt);
-    if (this.down) { this.down += dt; return; }
-    // health breakpoints: the flush at PF.at, the frenzy at PZ.at
-    if (!this.flushed && this.hp <= this.maxHp * PF.at) {
-      this.flushed = true; shots.length = clouds.length = 0; this.flush = { t: 0, spin: 0, spawn: 0, n: 0 };
-      for (const p of this.bodies) this.set(p, 'leave');
-      pops.push({ x: A.w / 2, y: 140, t: 1.2, txt: 'FLUSH!', col: '#8fd6ff' });
-    }
-    if (this.flushed && !this.flush && !this.frenzy && this.hp <= this.maxHp * PZ.at) {
-      this.frenzy = true; shake = .3;
-      pops.push({ x: A.w / 2, y: 140, t: 1.4, txt: 'DIARRHEA MODE!', col: '#c8e86a' });
-    }
-    if (this.flush) this.updateFlush(dt);
-    for (const p of this.bodies) this.step(p, dt);
-    // keep the player out of their bodies
-    for (const p of this.bodies) {
-      if (this.gone(p) || p.state === 'dash') continue;
-      const rr = (p.who === 'ap' ? 44 : 32) * PP.scale, by = p.y - 14 * PP.scale, px = player.x - p.x, py = player.y - by, pd = Math.hypot(px, py), min = rr + player.r;
-      if (pd < min && pd > 0) { player.x = p.x + px / pd * min; player.y = by + py / pd * min; }
-    }
-  },
-  step(p, dt) {
-    p.st += dt; const st = p.st, f = this.fast(), q = this.other(p);
-    p.squash *= .88;
-    switch (p.state) {
-      case 'walk': {
-        if (!p.dest || Math.hypot(p.dest.x - p.x, p.dest.y - p.y) < 8) p.dest = this.spot(p);
-        const dx = p.dest.x - p.x, dy = p.dest.y - p.y, d = Math.hypot(dx, dy) || 1, sp = PP[p.who].walkSpeed * f;
-        p.x += dx / d * sp * dt; p.y += dy / d * sp * dt; p.walk += dt * f; if (Math.abs(dx) > 4) p.dir = dx < 0 ? -1 : 1;
-        // they take turns: wait while the other one is mid-attack (not in the frenzy)
-        if ((p.walkT -= dt) <= 0) { if (!this.frenzy && q.state !== 'walk' && q.state !== 'rest') p.walkT = .2; else this.pickMove(p); }
-        break;
-      }
-      case 'rest': if (st >= p.n) this.walkOn(p); break;
-      // ---- Apoopey: plop slam ----
-      case 'crouch':
-        p.squash = easeOut(clamp(st / (PL.crouch / f))) * .35;
-        if (st >= PL.crouch / f) { p.from = { x: p.x, y: p.y }; p.tgt = { x: clamp(player.x, W + 70, A.w - W - 70), y: clamp(player.y, W + 90, A.h - W - 30) }; this.set(p, 'rise'); }
-        break;
-      case 'rise':
-        p.z = easeOut(clamp(st / PL.rise)) * PL.height;
-        if (st >= PL.rise) this.set(p, 'hang');
-        break;
-      case 'hang': {
-        const k = clamp(st / (PL.hang / f)), e = k * k * (3 - 2 * k);
-        p.x = p.from.x + (p.tgt.x - p.from.x) * e; p.y = p.from.y + (p.tgt.y - p.from.y) * e; p.z = PL.height;
-        if (st >= PL.hang / f) this.set(p, 'fall');
-        break;
-      }
-      case 'fall':
-        p.z = PL.height * (1 - clamp(st / PL.fall) ** 2);
-        if (st >= PL.fall) {
-          p.z = 0; p.squash = .35; shake = Math.max(shake, .35); this.splat(p.x, p.y, 60);
-          if (Math.hypot(player.x - p.x, player.y - p.y) < PL.radius + player.r * .5) player.hurt(PL.damage);
-          puddles.push({ x: p.x, y: p.y, r: PL.puddleR, t: 0, life: PL.puddle, seed: Math.random() * 9 });
-          p.n = .5 / f; this.set(p, 'rest');
-        }
-        break;
-      // ---- Apoopey: gas, three stink clouds that drift after you ----
-      case 'strain':
-        if (st >= PG.windup / f) {
-          const a0 = this.toPlayer(p.x, p.y - 40);
-          for (let i = 0; i < PG.count; i++) {
-            const a = a0 + (i - (PG.count - 1) / 2) * .9;
-            clouds.push({ x: p.x + Math.cos(a) * 40, y: p.y - 30 + Math.sin(a) * 20, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, r: PG.r * .6, t: 0, life: PG.life, seed: Math.random() * 9 });
-          }
-          pops.push({ x: p.x, y: p.y - 130 * PP.scale, t: .8, txt: 'PFFFT!', col: '#c8e86a' }); shake = Math.max(shake, .12);
-          p.n = .6 / f; this.set(p, 'rest');
-        }
-        break;
-      // ---- Doodoofeenee: nugget spray (two fans in the frenzy) ----
-      case 'throw': {
-        const fans = this.frenzy ? 2 : 1;
-        if (st >= PS.windup / f + p.n * .32 && p.n < fans) {
-          const from = { x: p.x, y: p.y - 70 * PP.scale }, a0 = this.toPlayer(from.x, from.y) + (p.n ? PS.spread / (PS.count - 1) : 0), n = PS.count;
-          for (let i = 0; i < n; i++) {
-            const a = a0 + (i - (n - 1) / 2) * PS.spread / (n - 1) * 2;
-            shots.push({ x: from.x, y: from.y, vx: Math.cos(a) * PS.speed, vy: Math.sin(a) * PS.speed, a, dmg: PS.damage, kind: 'nugget', r: 6, spin: Math.random() * TAU });
-          }
-          p.n++;
-        }
-        if (p.n >= fans && st >= PS.windup / f + fans * .32) { p.n = .4 / f; this.set(p, 'rest'); }
-        break;
-      }
-      // ---- Doodoofeenee: skid dash, telegraphed, leaves a skid mark that hurts ----
-      case 'aim':
-        p.dir = p.tgt.x < p.x ? -1 : 1;
-        if (st >= PK.aim / f) this.set(p, 'dash');
-        break;
-      case 'dash': {
-        const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y, d = Math.hypot(dx, dy), m = PK.speed * dt;
-        if (d <= m) { p.x = p.tgt.x; p.y = p.tgt.y; } else { p.x += dx / d * m; p.y += dy / d * m; }
-        skids.push({ x: p.x, y: p.y, t: 0 });
-        if (Math.hypot(player.x - p.x, player.y - (p.y - 20)) < 30 + player.r) player.hurt(PK.damage);
-        if (d <= m || st > 2) { p.squash = .2; p.n = .5 / f; this.set(p, 'rest'); }
-        break;
-      }
-      // ---- the flush: jump out, stay away, drop back in ----
-      case 'leave':
-        p.z = st < .2 ? 0 : easeOut(clamp((st - .2) / PF.leave)) * 900;
-        p.squash = st < .2 ? .3 : 0;
-        if (st >= .2 + PF.leave) this.set(p, 'away');
-        break;
-      case 'away': break;   // updateFlush brings them back
-      case 'drop':
-        p.z = 900 * (1 - clamp(st / PF.back) ** 2);
-        if (st >= PF.back) {
-          p.z = 0; p.squash = .35; shake = Math.max(shake, .3); this.splat(p.x, p.y, 40);
-          if (Math.hypot(player.x - p.x, player.y - p.y) < 70) player.hurt(2);
-          this.walkOn(p, p.who === 'ap' ? .6 : 0);
-        }
-        break;
-    }
-  },
-  updateFlush(dt) {
-    const fl = this.flush; fl.t += dt;
-    const on = fl.t > PF.warm && fl.t < PF.warm + PF.time, k = clamp((fl.t - PF.warm * .5) / .6) * clamp((PF.warm + PF.time - fl.t) / .5);
-    fl.spin += PF.spin * dt;
-    if (k > 0 && !player.dead) {   // the drain pulls you in
-      const dx = FLUSH_C.x - player.x, dy = FLUSH_C.y - player.y, d = Math.hypot(dx, dy) || 1;
-      player.x = clamp(player.x + (dx / d * PF.pull - dy / d * PF.pull * .5) * k * dt, W + player.r, A.w - W - player.r);
-      player.y = clamp(player.y + (dy / d * PF.pull + dx / d * PF.pull * .5) * k * dt, W + player.r, A.h - W - player.r);
-      if (d < PF.drainR + player.r * .5) {
-        player.hurt(PF.damage);
-        player.x = FLUSH_C.x - dx / d * (PF.drainR + 60); player.y = FLUSH_C.y - dy / d * (PF.drainR + 60);
-      }
-    }
-    if (on && (fl.spawn -= dt) <= 0) {   // spiral arms of nuggets, with a gap every few so you can slip through
-      fl.spawn += PF.rate; fl.n++;
-      if (fl.n % PF.every < PF.every - PF.holes) for (let i = 0; i < PF.arms; i++) {
-        const a = fl.spin + i * TAU / PF.arms;
-        shots.push({ x: FLUSH_C.x + Math.cos(a) * 40, y: FLUSH_C.y + Math.sin(a) * 40, vx: Math.cos(a) * PF.speed, vy: Math.sin(a) * PF.speed, a, dmg: 1, kind: 'nugget', r: 6, spin: Math.random() * TAU });
-      }
-    }
-    if (fl.t >= PF.warm + PF.time + .6) {
-      this.flush = null;
-      this.ap.x = 300; this.ap.y = 220; this.dd.x = 660; this.dd.y = 220;
-      for (const p of this.bodies) this.set(p, 'drop');
-    }
-  },
-  hazards(dt) {
-    for (let i = puddles.length - 1; i >= 0; i--) if ((puddles[i].t += dt) > puddles[i].life) puddles.splice(i, 1);
-    for (let i = skids.length - 1; i >= 0; i--) {
-      const s = skids[i]; s.t += dt;
-      if (s.t > PK.trail) { skids.splice(i, 1); continue; }
-      if (s.t > .15 && !player.dead && Math.hypot(player.x - s.x, player.y + 10 - s.y) < 10 + player.r * .6) player.hurt(1);
-    }
-    for (let i = clouds.length - 1; i >= 0; i--) {
-      const g = clouds[i]; g.t += dt;
-      // home in on the player, slowly
-      const a = Math.atan2(player.y - 10 - g.y, player.x - g.x);
-      g.vx += Math.cos(a) * PG.steer * dt; g.vy += Math.sin(a) * PG.steer * dt;
-      const v = Math.hypot(g.vx, g.vy), max = g.t < .5 ? 200 : PG.speed * this.fast(); if (v > max) { g.vx *= max / v; g.vy *= max / v; }
-      g.x += g.vx * dt; g.y += g.vy * dt; g.r = Math.min(PG.r, g.r + 30 * dt);
-      if (g.t > g.life) { clouds.splice(i, 1); continue; }
-      if (g.t > .4 && !player.dead && Math.hypot(player.x - g.x, player.y - 10 - g.y) < g.r * .8 + player.r * .6) { player.hurt(PG.damage); g.life = Math.min(g.life, g.t + .3); g.popped = 1; }
-    }
-  },
-  // floor stuff, drawn under everyone: puddles, skid marks, the vortex, landing markers, the dash line
-  drawMarker() {
-    for (const u of puddles) {
-      const a = clamp(u.t / .2) * clamp((u.life - u.t) / .6);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = '#3a200c'; ctx.beginPath(); ctx.ellipse(u.x, u.y, u.r, u.r * .55, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#5a3214'; for (let i = 0; i < 5; i++) { const an = i * 1.3 + u.seed; ctx.beginPath(); ctx.ellipse(u.x + Math.cos(an) * u.r * .55, u.y + Math.sin(an) * u.r * .3, u.r * .38, u.r * .2, 0, 0, TAU); ctx.fill(); }
-      ctx.fillStyle = '#c98a5055'; ctx.beginPath(); ctx.ellipse(u.x - u.r * .3, u.y - u.r * .2, u.r * .25, u.r * .07, -.2, 0, TAU); ctx.fill();
-      // bubbles
-      for (let i = 0; i < 2; i++) { const bk = (now * .9 + i * .5 + u.seed) % 1; ctx.strokeStyle = `rgba(201,138,80,${.6 * (1 - bk)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(u.x + Math.cos(u.seed + i * 2) * u.r * .5, u.y + Math.sin(u.seed + i * 2) * u.r * .2, 2 + bk * 4, 0, TAU); ctx.stroke(); }
-      ctx.globalAlpha = 1;
-    }
-    if (skids.length) {
-      ctx.lineCap = 'round';
-      for (let i = 1; i < skids.length; i++) {
-        const s0 = skids[i - 1], s1 = skids[i]; if (Math.hypot(s1.x - s0.x, s1.y - s0.y) > 40) continue;
-        const a = clamp((PK.trail - s1.t) / .5);
-        ctx.strokeStyle = `rgba(74,40,14,${.9 * a})`; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
-        ctx.strokeStyle = `rgba(122,69,33,${.8 * a})`; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(s0.x, s0.y - 2); ctx.lineTo(s1.x, s1.y - 2); ctx.stroke();
-      }
-    }
-    if (this.flush) this.drawVortex();
-    for (const p of this.bodies) {
-      if (p.state === 'hang' || p.state === 'fall') {
-        const k = p.state === 'fall' ? 1 : clamp(p.st / (PL.hang / this.fast())), r = PL.radius;
-        ctx.fillStyle = `rgba(122,69,33,${.15 + k * .2})`; ctx.beginPath(); ctx.ellipse(p.tgt.x, p.tgt.y, r, r * .5, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#c98a50'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.tgt.x, p.tgt.y, r * k, r * .5 * k, 0, 0, TAU); ctx.stroke();
-      }
-      if (p.state === 'drop') {
-        const k = clamp(p.st / PF.back);
-        ctx.fillStyle = `rgba(0,0,0,${.2 + k * .3})`; ctx.beginPath(); ctx.ellipse(p.x, p.y, 60 * k + 10, (60 * k + 10) * .45, 0, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#c98a50'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(p.x, p.y, 70, 31, 0, 0, TAU); ctx.stroke();
-      }
-      if (p.state === 'aim') {   // dash line: dashed brown arrow to where she'll stop, blinking at the end
-        const k = clamp(p.st / (PK.aim / this.fast())), blink = k > .7 && (now * 18 | 0) % 2;
-        ctx.strokeStyle = blink ? '#fff' : `rgba(201,138,80,${.35 + k * .5})`; ctx.lineWidth = 28 * (.4 + k * .6); ctx.globalAlpha = .35;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.tgt.x, p.tgt.y); ctx.stroke(); ctx.globalAlpha = 1;
-        ctx.setLineDash([12, 10]); ctx.lineDashOffset = -now * 60; ctx.lineWidth = 3; ctx.strokeStyle = blink ? '#fff' : '#e4a866';
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.tgt.x, p.tgt.y); ctx.stroke(); ctx.setLineDash([]);
-        const a = Math.atan2(p.tgt.y - p.y, p.tgt.x - p.x);
-        ctx.fillStyle = blink ? '#fff' : '#e4a866'; ctx.save(); ctx.translate(p.tgt.x, p.tgt.y); ctx.rotate(a); poly(ctx, [6, 0, -12, -10, -12, 10]); ctx.restore();
-      }
-    }
-  },
-  drawVortex() {
-    const fl = this.flush, k = clamp((fl.t - PF.warm * .5) / .6) * clamp((PF.warm + PF.time + .6 - fl.t) / .6), { x, y } = FLUSH_C;
-    if (k <= 0) return;
-    ctx.save(); ctx.globalAlpha = k;
-    const g = ctx.createRadialGradient(x, y, 10, x, y, 330);
-    g.addColorStop(0, 'rgba(20,40,40,.9)'); g.addColorStop(.25, 'rgba(60,110,120,.55)'); g.addColorStop(1, 'rgba(60,110,120,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 330, 330 * .7, 0, 0, TAU); ctx.fill();
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 14; i++) {   // swirling streaks, faster near the drain
-      const r = 50 + i * 20, a0 = -fl.spin * (2.6 - i * .1) + i * .9;
-      ctx.strokeStyle = i % 3 ? 'rgba(170,220,230,.35)' : 'rgba(150,100,60,.45)'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(x, y, r, r * .7, 0, a0, a0 + 1.2); ctx.stroke();
-    }
-    // the drain
-    ctx.fillStyle = '#0b0f10'; ctx.beginPath(); ctx.ellipse(x, y, PF.drainR, PF.drainR * .7, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#8a9aa0'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.save(); ctx.beginPath(); ctx.ellipse(x, y, PF.drainR, PF.drainR * .7, 0, 0, TAU); ctx.clip();
-    ctx.translate(x, y); ctx.scale(1, .7); ctx.rotate(-fl.spin * 3); ctx.strokeStyle = '#5a6a70'; ctx.lineWidth = 3;
-    for (let i = 0; i < 4; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(-PF.drainR, 0); ctx.lineTo(PF.drainR, 0); ctx.stroke(); }
-    ctx.restore();
-    ctx.restore();
-    if (fl.t > PF.warm * .5 && fl.t < PF.warm + PF.time) txt('FLUSH!  DON\'T GET SUCKED IN', A.w / 2, 92, { font: '700 12px Silkscreen, monospace', fill: '#8fd6ff' });
-  },
-  drawBody(p) {
-    const s = PP.scale, fade = this.down ? clamp(1 - this.down / 1.5) : 1, h = (p.who === 'ap' ? 135 : 106) * s;
-    if (p.z > 700 || fade <= .01) return;
-    const pose = { strain: 'strain', throw: 'throw', aim: 'dash', dash: 'dash', leave: 'throw' }[p.state] || 'idle';
-    ctx.save(); ctx.globalAlpha = fade;
-    const sh = 1 - Math.min(p.z, 600) / 600 * .7;
-    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(p.x, p.y, (p.who === 'ap' ? 56 : 42) * s * sh, 13 * s * sh, 0, 0, TAU); ctx.fill();
-    const hop = p.state === 'walk' ? -Math.abs(Math.sin(p.walk * (p.who === 'ap' ? 5 : 8))) * 5 : 0;
-    ctx.save(); ctx.translate(p.x, p.y - p.z + hop);
-    if (p.state === 'dash') ctx.rotate(p.dir * .25);
-    ctx.scale(p.dir * (1 + p.squash * .45), 1 - p.squash);
-    drawPoop(ctx, 0, 0, s, now + (p.who === 'dd' ? 1.7 : 0), p.hitT, p.who, pose);
-    ctx.restore();
-    if (p.state === 'throw') {   // nuggets ready in her hands
-      for (const d of [-1, 1]) { ctx.fillStyle = '#7b4521'; ctx.beginPath(); ctx.ellipse(p.x + d * 34 * s, p.y - 75 * s, 6, 5, 0, 0, TAU); ctx.fill(); }
-    }
-    if (p.z < 30 && !this.down) drawStink(ctx, p.x, p.y, h, now, p.who === 'ap' ? 0 : .5, fade);
-    ctx.restore();
-  },
-  // both poops and the player, whoever is further up the screen first
-  drawAll() {
-    const list = [...this.bodies.map(p => ({ y: p.y + (p.z > 30 ? 1000 : 0), f: () => this.drawBody(p) })), { y: player.y + 2, f: () => player.draw() }];
-    list.sort((a, b) => a.y - b.y).forEach(o => o.f());
-  },
-  // over everything: the stink clouds
-  drawFx() {
-    for (const g of clouds) {
-      const a = clamp(g.t / .3) * clamp((g.life - g.t) / .4);
-      ctx.save(); ctx.globalAlpha = a;
-      for (let i = 0; i < 6; i++) {
-        const an = i * TAU / 6 + g.t * .8 + g.seed, rr = g.r * (.5 + .12 * Math.sin(g.t * 3 + i));
-        ctx.fillStyle = i % 2 ? 'rgba(140,180,60,.45)' : 'rgba(110,150,40,.45)';
-        ctx.beginPath(); ctx.arc(g.x + Math.cos(an) * g.r * .45, g.y + Math.sin(an) * g.r * .3, rr, 0, TAU); ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(190,230,90,.55)'; ctx.beginPath(); ctx.arc(g.x, g.y, g.r * .45, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(80,110,20,.7)'; ctx.lineWidth = 2;
-      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(g.x + i * 10, g.y - g.r * .2); for (let j = 1; j < 4; j++) ctx.lineTo(g.x + i * 10 + Math.sin(g.t * 6 + j + i) * 3, g.y - g.r * .2 - j * 6); ctx.stroke(); }
-      ctx.restore();
-    }
-  },
-  drawHud() {
-    const bw = 560, bx = (A.w - bw) / 2, by = 54;
-    txt('APOOPEY & DOODOOFEENEE', A.w / 2, by - 8, { fill: '#f3dcb8' });
-    ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
-    ctx.fillStyle = '#3a220f'; ctx.fillRect(bx, by, bw, 10);
-    ctx.fillStyle = this.frenzy ? '#a8d14a' : '#b5743e'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
-    ctx.fillStyle = '#ffffff22'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 3);
-    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * PF.at - 1, by, 2, 10); ctx.fillRect(bx + bw * PZ.at - 1, by, 2, 10);   // breakpoints
-    const banner = this.down && this.down < 2.5 ? ['FLUSHED AWAY', '#ffc94a'] : player.dead ? ['POOPED ON', '#ff6b5a'] : null;
-    if (banner) {
-      ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
-      txt(banner[0], A.w / 2, A.h / 2 + 15, { font: '700 44px Silkscreen, monospace', fill: banner[1] });
-    }
-  }
-};
-
 // ---------- Player: a little human in shorts, dressed from the wardrobe ----------
 const OPTS = {
   hat: [['none', 'None'], ['tall', 'Doug']],
@@ -1904,8 +1368,7 @@ const OPTS = {
 // boss drops: each boss drops one wearable the first time you beat it; until then its wardrobe slot shows as locked
 const LOOT = {
   tidebreaker: { k: 'hat', id: 'snorkel', name: 'Goggles & snorkel' },
-  vibe: { k: 'pants', id: 'panties', name: 'Girls underwear' },
-  poop: { k: 'shirt', id: 'pooptee', name: 'Poop tee' }
+  vibe: { k: 'pants', id: 'panties', name: 'Girls underwear' }
 };
 for (const l of Object.values(LOOT)) OPTS[l.k].push([l.id, l.name]);
 const unlocked = new Set();
@@ -1962,7 +1425,7 @@ function drawHuman(c, face, step, recoil, o, t) {
   }
   else { c.fillStyle = '#c2462e'; c.fillRect(-7.5, -1, 15, 6); c.fillStyle = '#e8653f'; c.fillRect(-7.5, -1, 15, 1.6); c.fillStyle = '#8f2f1e'; c.fillRect(-.5, 2, 1, 3); }
   // arms
-  const tee = o.shirt === 'tee' || o.shirt === 'pooptee';
+  const tee = o.shirt === 'tee';
   c.fillStyle = SK; c.fillRect(-10, -9, 3.2, 9); c.fillRect(6.8, -9, 3.2, 9);
   // torso
   c.fillStyle = tee ? '#f2efe6' : SK; c.fillRect(-7, -11, 14, 11);
@@ -1970,7 +1433,6 @@ function drawHuman(c, face, step, recoil, o, t) {
     c.fillStyle = '#f2efe6'; c.fillRect(-10.4, -10, 4, 4.5); c.fillRect(6.4, -10, 4, 4.5);
     c.fillStyle = '#d9d4c6'; c.fillRect(-7, -1.6, 14, 1.6);
     if (!back) { c.fillStyle = '#d9d4c6'; c.beginPath(); c.arc(0, -11, 2.6, 0, Math.PI); c.fill(); }
-    if (!back && o.shirt === 'pooptee') drawPoopPrint(c, 0, -3.2, .34);
   } else if (!back) { c.fillStyle = SKD; c.fillRect(-.6, -4, 1.2, 1.2); c.fillRect(-4.5, -8, 2.4, .9); c.fillRect(2.1, -8, 2.4, .9); }
   // head
   c.fillStyle = SK; c.beginPath(); c.arc(0, -17, 7, 0, TAU); c.fill();
@@ -1985,16 +1447,6 @@ function drawHuman(c, face, step, recoil, o, t) {
   if (o.hat === 'snorkel') drawSnorkel(c, face, back);
   if (!back) gun();
   if (o.hat === 'tall') drawTallHat(c, t);
-}
-// the little smiling poop printed on the Poop tee (and on the folded tee drop)
-function drawPoopPrint(c, x, y, k) {
-  c.save(); c.translate(x, y); c.scale(k, k);
-  c.fillStyle = '#7b4521';
-  for (const [ty, w, h] of [[0, 9, 4.6], [-6, 7, 3.8], [-11, 4.6, 3], [-14.5, 2, 2.2]]) { c.beginPath(); c.ellipse(0, ty, w, h, 0, 0, TAU); c.fill(); }
-  c.fillStyle = '#fff'; c.beginPath(); c.arc(-2.6, -6.2, 1.6, 0, TAU); c.arc(2.6, -6.2, 1.6, 0, TAU); c.fill();
-  c.fillStyle = '#111'; c.beginPath(); c.arc(-2.4, -6, .8, 0, TAU); c.arc(2.8, -6, .8, 0, TAU); c.fill();
-  c.strokeStyle = '#fff'; c.lineWidth = 1; c.beginPath(); c.arc(0, -1.4, 2.6, .3, Math.PI - .3); c.stroke();
-  c.restore();
 }
 // swimming goggles on the eyes and a snorkel up the side of the head
 function drawSnorkel(c, face, back) {
@@ -2032,8 +1484,8 @@ function drawTallHat(c, t) {
 // ---------- Wardrobe in the first room ----------
 const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
 const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
-const BOARD = { x: 520, y: W - 6, w: 168, h: 104 };
-const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 104 };
+const BOARD = { x: 520, y: W - 6, w: 168, h: 92 };
+const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 92 };
 const CONSOLE = { x: A.w - W - 44, y: 440, w: 44, h: 66 };   // on the right wall, in the lower part of the room
 const PROPS = [
   { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
@@ -2109,11 +1561,11 @@ const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 function drawBossBoard() {
   const { x, y, w } = BOSSBOARD;
   drawChalk(BOSSBOARD, 'BOSS RECORDS');
-  CFG.run.bosses.slice(0, 3).forEach((id, i) => {
-    const rec = board.bosses.find(b => b.id === id), ry = y + 38 + i * 23, f = '11px Silkscreen, monospace';
+  CFG.run.bosses.slice(0, 2).forEach((id, i) => {
+    const rec = board.bosses.find(b => b.id === id), ry = y + 42 + i * 28, f = '11px Silkscreen, monospace';
     txt(short(CFG.run.names[id] || id, 15), x + 12, ry, { font: f, fill: '#fff3c4', align: 'left' });
     txt(rec && rec.time_ms ? `${short(rec.name, 10)}  ${fmtTime(rec.time_ms)}` : board.state === 'err' ? 'offline' : 'no record yet',
-      x + w - 12, ry + 11, { font: f, fill: '#e6efe9', align: 'right' });
+      x + w - 12, ry + 13, { font: f, fill: '#e6efe9', align: 'right' });
   });
 }
 // boss select console: pick one boss and teleport straight to it
@@ -2401,73 +1853,6 @@ function drawVibeIntro() {
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
   txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
 }
-// intro card for Apoopey & Doodoofeenee: a grimy restroom, they burst up out of the toilet in a splash
-function drawPoopIntro() {
-  const t = introT;
-  ctx.fillStyle = '#1d2216'; ctx.fillRect(0, 0, A.w, A.h);
-  // tiled wall
-  for (let y = 0; y < 470; y += 40) for (let x = (y / 40 % 2) * 20 - 20; x < A.w; x += 40) {
-    ctx.fillStyle = (x * 7 + y * 3) % 5 ? '#3c4a34' : '#36432f'; ctx.fillRect(x + 1, y + 1, 38, 38);
-  }
-  ctx.fillStyle = '#4a2e1440'; for (const [x, y, r] of [[120, 300, 40], [780, 160, 30], [600, 420, 50]]) { ctx.beginPath(); ctx.ellipse(x, y, r, r * .7, 0, 0, TAU); ctx.fill(); }
-  const lamp = ctx.createRadialGradient(240, 80, 10, 240, 80, 460);
-  lamp.addColorStop(0, '#e6ff9a40'); lamp.addColorStop(1, '#e6ff9a00'); ctx.fillStyle = lamp; ctx.fillRect(0, 0, A.w, A.h);
-  ctx.fillStyle = '#e6ff9a'; ctx.fillRect(210, 0, 60, 8);   // flickering tube light
-  if ((t * 7 | 0) % 9 === 3) { ctx.fillStyle = '#0006'; ctx.fillRect(0, 0, A.w, A.h); }
-  ctx.fillStyle = '#262a1c'; ctx.fillRect(0, 470, A.w, 130); ctx.fillStyle = '#323826'; ctx.fillRect(0, 470, A.w, 5);
-  const shake = t > 1.25 && t < 1.55 ? (1.55 - t) * 30 : 0;
-  ctx.save(); ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
-  // the toilet
-  const tx = 250, ty = 520;
-  ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(tx, ty + 46, 150, 22, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#c9c7b8'; ctx.fillRect(tx - 95, ty - 250, 190, 110); ctx.fillStyle = '#e4e2d4'; ctx.fillRect(tx - 100, ty - 258, 200, 16);
-  ctx.fillStyle = '#9a988a'; ctx.fillRect(tx + 50, ty - 220, 30, 10);
-  ctx.fillStyle = '#e4e2d4'; ctx.beginPath(); ctx.ellipse(tx, ty - 150, 112, 70, 0, Math.PI, TAU); ctx.lineTo(tx + 112, ty - 70); ctx.lineTo(tx - 112, ty - 70); ctx.closePath(); ctx.fill();   // lid, up
-  ctx.strokeStyle = '#b5b3a4'; ctx.lineWidth = 4; ctx.stroke();
-  ctx.fillStyle = '#cfcdbf'; ctx.beginPath(); ctx.ellipse(tx, ty - 140, 84, 46, 0, Math.PI, TAU); ctx.lineTo(tx + 84, ty - 80); ctx.lineTo(tx - 84, ty - 80); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#b5b3a4'; poly(ctx, [tx - 60, ty - 40, tx + 60, ty - 40, tx + 45, ty + 40, tx - 45, ty + 40]);
-  // the two of them rise up out of the bowl, then hop out to stand on the rim
-  const rise = easeOut(clamp((t - .3) / .9)), sp = .5 + .5 * Math.sin(t * 2.5);
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, A.w, ty - 60); ctx.clip();
-  drawPoop(ctx, tx - 62, ty - 70 + (1 - rise) * 330, 1.6, t * 1.3, 0, 'ap', t < 1.3 ? 'throw' : 'idle');
-  drawPoop(ctx, tx + 82, ty - 70 + (1 - easeOut(clamp((t - .45) / .9))) * 330, 1.5, t * 1.3 + 1.7, 0, 'dd', t < 1.4 ? 'throw' : 'idle');
-  ctx.restore();
-  ctx.fillStyle = '#d8d6c8'; ctx.beginPath(); ctx.ellipse(tx, ty - 60, 140, 34, 0, 0, TAU); ctx.fill();   // rim, in front
-  ctx.fillStyle = '#4f6b5c'; ctx.beginPath(); ctx.ellipse(tx, ty - 62, 118, 22, 0, 0, Math.PI); ctx.fill();
-  ctx.strokeStyle = '#9a988a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(tx, ty - 60, 140, 34, 0, 0, TAU); ctx.stroke();
-  // splash out of the bowl
-  if (t > .3 && t < 1.6) {
-    const k = (t - .3) / 1.3;
-    for (let i = 0; i < 26; i++) {
-      const a = -Math.PI / 2 + (i / 25 - .5) * 2.2, v = 260 + (i * 37 % 120), px = tx + Math.cos(a) * v * k * 1.6, py = ty - 70 + Math.sin(a) * v * k * 1.3 + 520 * k * k;
-      ctx.fillStyle = i % 3 ? '#9fd3c4' : '#7b4521'; ctx.globalAlpha = 1 - k; ctx.beginPath(); ctx.arc(px, py, 4 + i % 4, 0, TAU); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-  // stink fumes over everything
-  for (let i = 0; i < 7; i++) {
-    const k = (t * .3 + i / 7) % 1, fx = 60 + i * 130 + Math.sin(t + i) * 20, fy = 470 - k * 420;
-    ctx.globalAlpha = .45 * Math.sin(Math.PI * k) * clamp(t - .2); ctx.strokeStyle = '#a8d14a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(fx, fy); for (let j = 1; j < 6; j++) ctx.lineTo(fx + Math.sin(t * 3 + j * 1.4 + i) * 12, fy - j * 14); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-  drawStink(ctx, tx - 62, ty - 70, 220, t, 0, clamp(t - 1)); drawStink(ctx, tx + 82, ty - 70, 160, t, .5, clamp(t - 1));
-  const slide = easeOut(clamp((t - 1.1) / .35)), off = (1 - slide) * 560;
-  if (slide > 0) {
-    ctx.fillStyle = '#000b'; poly(ctx, [470 + off, 250, A.w, 222, A.w, 470, 430 + off, 494]);
-    ctx.fillStyle = '#a8d14a'; poly(ctx, [470 + off, 246, A.w, 218, A.w, 224, 470 + off, 252]);
-    const nx = 496 + off;
-    txt('APOOPEY', nx + 4, 330, { font: '700 64px Silkscreen, monospace', align: 'left', fill: '#1a0d05' });
-    txt('APOOPEY', nx, 326, { font: '700 64px Silkscreen, monospace', align: 'left', fill: '#ffc94a' });
-    txt('& DOODOOFEENEE', nx + 3, 382, { font: '700 36px Silkscreen, monospace', align: 'left', fill: '#1a0d05' });
-    txt('& DOODOOFEENEE', nx, 379, { font: '700 36px Silkscreen, monospace', align: 'left', fill: '#ffc94a' });
-    const sub = 'Somebody smell like shiiiii-i-i-i-i-i', n = clamp((t - 1.7) * 14, 0, sub.length) | 0;
-    if (n) txt(sub.slice(0, n), nx + 2, 432, { font: '700 16px Silkscreen, monospace', align: 'left', fill: '#c8e86a', glow: '#6b8a1a' });
-  }
-  ctx.restore();
-  if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
-  txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
-}
 
 // ---------- Doors on the side walls (lobby exit, boss room exits) ----------
 // side: -1 = left wall, 1 = right wall; open 0..1; rgb = glow colour "r,g,b"
@@ -2503,8 +1888,7 @@ const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
 // Every boss: an entity (reset/update/draw/drawMarker/drawHud/hit/kill, cx/cy/r, y, airborne, down), a room, an intro.
 const BOSSES = {
   tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
-  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] },
-  poop: { ent: duo, room: 'poop', intro: drawPoopIntro, door: ['168,209,74', '#c8e86a'], introLen: 5.4 }
+  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] }
 };
 let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
 const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
@@ -2578,10 +1962,6 @@ function drawLoot(c, id, x, y) {
     c.fillStyle = '#1d2a3a'; c.fillRect(-9, -2, 18, 2); c.beginPath(); c.roundRect(-6, -4, 12, 6, 2); c.fill();
     c.fillStyle = '#7fd6ff'; c.fillRect(-5, -3, 4.2, 4); c.fillRect(.8, -3, 4.2, 4);
     c.strokeStyle = '#ff8a2a'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(7, 5); c.quadraticCurveTo(10, 5, 10, 1); c.lineTo(10, -9); c.stroke();
-  } else if (id === 'pooptee') {   // a white tee with the poop on the front
-    c.fillStyle = '#f2efe6'; poly(c, [-5, -6, 5, -6, 10, -3, 8, 1, 5, 0, 5, 7, -5, 7, -5, 0, -8, 1, -10, -3]);
-    c.fillStyle = '#d9d4c6'; c.beginPath(); c.arc(0, -6, 2.2, 0, Math.PI); c.fill(); c.fillRect(-5, 5.6, 10, 1.4);
-    drawPoopPrint(c, 0, 3, .38);
   } else {
     c.fillStyle = '#ff8fc4'; poly(c, [-8, -4, 8, -4, 8, 0, 2.5, 5, -2.5, 5, -8, 0]);
     c.fillStyle = '#ffd1e6'; c.fillRect(-8, -4, 16, 1.6);
@@ -2609,7 +1989,7 @@ function endIntro() { if (!trans) go(() => enterBoss(introBoss, 'full')); }
 // ---------- Scenes ----------
 let scene = 'lobby', trans = null;
 function go(fn) { if (!trans) trans = { t: 0, fn, done: false }; }
-function clearFx() { itemShow = null; bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = puddles.length = clouds.length = skids.length = 0; shake = 0; }
+function clearFx() { itemShow = null; bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = 0; shake = 0; }
 function enterLobby() {
   // a finished run: ask for a name to put it on the leaderboard
   if (run && run.end) { doneRun = run; run = null; setTimeout(() => setMenu('submit')); }
@@ -2636,7 +2016,7 @@ const ARROWS = { '1,0': '→', '-1,0': '←', '0,-1': '↑', '0,1': '↓', '1,-1
 const ROOM_NAME = { lobby: 'Entrance', intro: 'The Tidebreaker', boss: 'The Tidebreaker' };
 
 function update(dt) {
-  if (scene === 'intro') { introT += dt; if (introT > (BOSSES[introBoss].introLen || 4.6)) endIntro(); return; }
+  if (scene === 'intro') { introT += dt; if (introT > 4.6) endIntro(); return; }
   player.update(dt);
   if (scene === 'lobby') {
     updateProps(dt);
@@ -2677,8 +2057,7 @@ function draw() {
       if (rightExit()) { const n = nextBoss(bossId); drawWallDoor(1, exitR, bossName(n), ...BOSSES[n].door); }
     }
     B.drawMarker(); drawWaves(); drawDrops();
-    if (B.drawAll) B.drawAll();   // bosses with more than one body sort themselves and the player
-    else if (!B.airborne && B.y < player.y) { B.draw(); player.draw(); } else { player.draw(); B.draw(); }
+    if (!B.airborne && B.y < player.y) { B.draw(); player.draw(); } else { player.draw(); B.draw(); }
     drawShots(); drawSplash(); B.drawFx?.();
     ctx.restore();
   } else player.draw();
