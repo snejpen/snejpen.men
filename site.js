@@ -74,6 +74,12 @@
             href: "obs-overlay.html",
             icon: "🎬",
             description: "A testing page for OBS overlays. Work in progress."
+          },
+          {
+            label: "Escape the chat",
+            href: "escape-the-chat.html",
+            icon: "🎮",
+            description: "A small boss fight game. Walk through the door and take on Gomel, The Tidebreaker."
           }
         ]
       },
