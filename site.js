@@ -289,9 +289,11 @@
 
   function paintTheme(theme) {
     if (!THEMES[theme]) theme = "default";
-    const t = THEMES[theme];
     const body = document.body;
-    Object.keys(THEMES).forEach(function (name) { body.classList.toggle(name, name === theme); });
+    // pages with <body data-no-theme> keep their own look; the menu still shows the visitor's choice
+    const shown = body.hasAttribute("data-no-theme") ? "default" : theme;
+    const t = THEMES[shown];
+    Object.keys(THEMES).forEach(function (name) { body.classList.toggle(name, name === shown); });
     body.classList.toggle("has-art", !!t.art);
     if (t.art) { body.style.setProperty("--art-ratio", t.ratio); body.style.setProperty("--art-cap", t.cap); }
     else { body.style.removeProperty("--art-ratio"); body.style.removeProperty("--art-cap"); }

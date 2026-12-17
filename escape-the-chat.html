@@ -5,13 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Escape the chat — Snejpen.men</title>
 <link rel="stylesheet" href="site.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap" rel="stylesheet">
 <style>
+  /* this page keeps the game's own look, whatever site theme is picked */
+  body.game-page { background: #120d14; }
   .game-wrap { max-width: 1100px; margin: 0 auto; }
-  .game-wrap h1 { margin: 0 0 14px; text-align: center; }
-  .game-frame { display: block; width: min(100%, calc((100vh - 300px) * 1.577)); min-width: min(100%, 560px); margin: 0 auto; aspect-ratio: 984 / 624; border: 0; border-radius: 12px; background: #120d14; }
+  .game-wrap h1 { margin: 0 0 14px; text-align: center; font: 400 clamp(24px, 4vw, 40px)/1.05 Silkscreen, monospace; color: #ffc94a; }
+  .game-frame { display: block; width: min(100%, calc((100vh - 300px) * 1.577)); min-width: min(100%, 560px); margin: 0 auto; aspect-ratio: 984 / 624; border: 0; background: #120d14; }
 </style>
 </head>
-<body>
+<body class="game-page" data-no-theme>
 
 <header id="site-nav"></header>
 
