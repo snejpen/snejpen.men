@@ -123,7 +123,7 @@ const CFG = {
     jump: { time: .9, height: 240 },   // leap to the middle of the room
     // at 66%: a knife in each hand, he throws them one after another in a line that sweeps a full 360°, starting a bit
     // behind you (lead, radians), so you have to run a lap around him. turn = seconds for the full circle.
-    spin: { at: .66, aim: 1, lead: .6, turn: 7, rate: .06, speed: 520, damage: 1 },
+    spin: { at: .66, lead: .6, turn: 7, rate: .06, speed: 520, damage: 6 },   // damage 6 = all 3 hearts: one hit kills
     // at 33%: blade flurry, rings of knives across the whole room, each ring shifted half a gap so you zigzag between them
     flurry: { at: .33, aim: .9, waves: 12, gap: .55, count: 16, speed: 290, damage: 1 } },
   preview: ['nispy'],
@@ -2317,7 +2317,7 @@ const nispy = {
     this.st += dt; const st = this.st;
     switch (this.state) {
       case 'walk': {
-        if (!this.p1 && this.hp <= this.maxHp * NS.at) { this.p1 = true; this.leap('spinAim'); break; }
+        if (!this.p1 && this.hp <= this.maxHp * NS.at) { this.p1 = true; this.leap('spin'); break; }
         if (!this.p2 && this.hp <= this.maxHp * NF.at) { this.p2 = true; this.leap('flurryAim'); break; }
         if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
         const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
@@ -2330,12 +2330,13 @@ const nispy = {
         this.z = Math.sin(Math.PI * k) * NJ.height;
         if (k >= 1) {
           this.z = 0; shake = Math.max(shake, .3);
-          if (this.next === 'spinAim') { this.sd = Math.random() < .5 ? -1 : 1; this.a = this.toPlayer() - this.sd * NS.lead; }
+          if (this.next === 'spin') {   // no warning: he starts throwing the moment he lands
+            this.sd = Math.random() < .5 ? -1 : 1; this.a = this.toPlayer() - this.sd * NS.lead; this.turned = 0; this.shotT = 0;
+          }
           this.set(this.next);
         }
         break;
       }
-      case 'spinAim': if (st >= NS.aim) { this.turned = 0; this.shotT = 0; this.set('spin'); } break;
       case 'spin': {   // the line sweeps round at a steady speed, one knife every NS.rate seconds
         const w = TAU / NS.turn * dt; this.a += this.sd * w; this.turned += w;
         for (this.shotT -= dt; this.shotT <= 0; this.shotT += NS.rate) this.throwKnife(this.a, NS.speed, NS.damage);
@@ -2360,21 +2361,8 @@ const nispy = {
       if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
     }
   },
-  // telegraphs on the floor: the line the spin starts on, then the knife line itself
+  // telegraph on the floor: the ring before the blade flurry (the spin has no warning)
   drawMarker() {
-    if (this.state === 'spinAim' || this.state === 'spin') {
-      const k = this.state === 'spinAim' ? clamp(this.st / NS.aim) : 1, L = 1200;
-      ctx.save(); ctx.strokeStyle = `rgba(255,138,42,${this.state === 'spin' ? .25 : .2 + .5 * k})`; ctx.lineWidth = this.state === 'spin' ? 2 : 3;
-      if (this.state === 'spinAim') ctx.setLineDash([14, 10]);
-      ctx.beginPath(); ctx.moveTo(this.x, this.throwY); ctx.lineTo(this.x + Math.cos(this.a) * L, this.throwY + Math.sin(this.a) * L); ctx.stroke();
-      if (this.state === 'spinAim') {   // an arrow showing which way it will turn
-        const r = 70, a0 = this.a, a1 = this.a + this.sd * 1.2;
-        ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(this.x, this.throwY, r, r * .6, 0, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke();
-        const ex = this.x + Math.cos(a1) * r, ey = this.throwY + Math.sin(a1) * r * .6;
-        ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(ex, ey, 6, 0, TAU); ctx.fill();
-      }
-      ctx.restore();
-    }
     if (this.state === 'flurryAim') {
       const k = clamp(this.st / NF.aim);
       ctx.strokeStyle = `rgba(255,138,42,${.6 * (1 - k)})`; ctx.lineWidth = 4;
@@ -2383,7 +2371,7 @@ const nispy = {
   },
   pose() {
     if (this.state === 'spin' || this.state === 'flurry') return this.hand > 0 ? 'dualA' : 'dualB';
-    if (this.state === 'spinAim' || this.state === 'flurryAim') return 'dualA';
+    if (this.state === 'flurryAim') return 'dualA';
     if (this.state === 'jump') return 'raise';
     return 'low';
   },
@@ -2395,7 +2383,7 @@ const nispy = {
     ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s * sh, 10 * s * sh, 0, 0, TAU); ctx.fill();
     ctx.translate(x, y - z);
     // spinning: he turns with the line of knives (front view faces down the screen)
-    const spin = this.state === 'spin' || this.state === 'spinAim' ? (this.a - Math.PI / 2) / TAU : 0;
+    const spin = this.state === 'spin' ? (this.a - Math.PI / 2) / TAU : 0;
     if (!spin) ctx.scale(this.dir, 1);
     drawNispy(ctx, 0, 0, s, now, this.hitT, spin, this.pose());
     ctx.restore();
