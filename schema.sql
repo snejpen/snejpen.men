@@ -24,3 +24,32 @@ CREATE INDEX idx_tts_entries_author  ON tts_entries (author COLLATE NOCASE);
 -- Already created the tables from the earlier version? Don't re-run the above. Run this instead:
 --   ALTER TABLE tts_entries ADD COLUMN approved INTEGER NOT NULL DEFAULT 0;
 --   UPDATE tts_entries SET approved = 1;   -- optional: approve everything that's already there
+
+-- ---------- Escape the chat: speedrun leaderboard ----------
+-- Safe to run more than once (IF NOT EXISTS). From the repo folder you can also run:
+--   npx wrangler d1 execute snejpendb --remote --command "<paste one CREATE statement>"
+
+-- One row per started run. The token is random and single-use; started_at/finished_at are the Worker's clock (ms).
+CREATE TABLE IF NOT EXISTS etc_runs (
+  token       TEXT PRIMARY KEY,
+  started_at  INTEGER NOT NULL,
+  finished_at INTEGER,
+  time_ms     INTEGER,
+  route       TEXT,                                                    -- the bosses killed, e.g. 'tidebreaker'
+  submitted   INTEGER NOT NULL DEFAULT 0 CHECK (submitted IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS idx_etc_runs_started ON etc_runs (started_at);
+
+-- The leaderboard: one row per uploaded run.
+CREATE TABLE IF NOT EXISTS etc_times (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  route      TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  time_ms    INTEGER NOT NULL CHECK (time_ms > 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_etc_times_route ON etc_times (route, time_ms);
+
+-- Remove a bad entry by hand:
+--   SELECT id, name, time_ms, created_at FROM etc_times ORDER BY time_ms LIMIT 20;
+--   DELETE FROM etc_times WHERE id = 123;

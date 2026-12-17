@@ -11,7 +11,9 @@
   "ratelimits": [
     // per visitor (IP): at most 3 submissions a minute, and 40 votes a minute
     { "name": "SUBMIT_LIMITER", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } },
-    { "name": "VOTE_LIMITER", "namespace_id": "1002", "simple": { "limit": 40, "period": 60 } }
+    { "name": "VOTE_LIMITER", "namespace_id": "1002", "simple": { "limit": 40, "period": 60 } },
+    // Escape the chat: starting and finishing runs, at most 20 a minute (uploading a name uses SUBMIT_LIMITER)
+    { "name": "RUN_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }
   ],
   "d1_databases": [
     {

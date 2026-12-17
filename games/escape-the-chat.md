@@ -42,6 +42,18 @@ Main pieces in the script, top to bottom:
   Outfit and weapon choice are saved in localStorage under `etcOutfit`.
 - `drawHearts()` — the 3 pixel hearts HUD.
 - Scenes: `lobby` → (door) → `intro` → `boss`. `go(fn)` does the fade between them.
+- Speedrun leaderboard: `BOARD` / `drawBoard()` is the chalkboard next to the gun rack (top 3; `E` opens the top 10).
+  The timer (`run`, `startRun()`, `killBoss()`, `drawTimer()`) is real time: it starts when a boss fight starts
+  (`enterBoss()`) and stops when the last boss in `CFG.run.bosses` dies. Dying or `Esc` drops the run.
+  Back in the lobby the `submit` menu asks for a name. Server side is `/api/etc/*` in `worker/index.js`
+  (tables `etc_runs` and `etc_times` in `schema.sql`).
+- Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
+  (with a `minMs` = fastest realistic kill), and call `killBoss('<id>')` when it dies. A new boss list gets a fresh
+  leaderboard (times are stored per `route`), since times with more bosses aren't comparable.
+- Anti-cheat: the Worker hands out a random single-use run token and keeps its own start time; the finish is
+  rejected if the browser's time differs from the Worker's clock by more than 4 s, is under the minimum, uses the
+  wrong boss list, or the token was already used. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
+  A modified game client can still cheat; delete bad rows with `DELETE FROM etc_times WHERE id = …`.
 
 ## Decisions so far
 

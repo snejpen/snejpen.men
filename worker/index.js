@@ -1,4 +1,4 @@
-// Snejpen.men Worker: serves the TTS API under /api/*. Everything else is static files.
+// Snejpen.men Worker: serves the TTS API and the Escape the chat leaderboard under /api/*. Everything else is static files.
 
 const SERVICES = ["Amazing TTS", "TTS Monster", "Tangia", "Other"];
 const MAX_TEXT = 500;          // characters per TTS
@@ -149,6 +149,117 @@ async function leaderboard(env) {
   return json({ upvotes: trim(byUpvotes.results), submissions: trim(bySubmissions.results) });
 }
 
+// ---------- Escape the chat: speedrun leaderboard ----------
+//
+// A run is timed in the browser, but the Worker keeps its own clock so the browser can't just claim a time:
+//   1. POST /api/etc/run/start   -> the Worker stores a random, single-use run token with the server's start time.
+//   2. POST /api/etc/run/finish  -> sent the moment the final boss dies. The Worker checks the token, the boss list,
+//      the minimum plausible time, and that the browser's time matches the Worker's own clock (within a few seconds).
+//   3. POST /api/etc/run/submit  -> adds a name to a finished run (once, within 15 minutes) and puts it on the board.
+// This stops hand-made, edited or replayed requests. It can't stop someone who modifies the game itself to play
+// faster: nothing that runs fully in the browser can be made cheat-proof, so bad entries may still need deleting by hand.
+
+// The bosses a full run has to kill, in order. The last one is the final boss.
+// Add a boss here (and to CFG.run.bosses in games/escape-the-chat.html) to make it part of the run.
+// minMs = the fastest that boss can realistically be killed (Gomel: 2680 hp / 80 dps with the SMG ≈ 34 s).
+const ETC_BOSSES = [
+  { id: "tidebreaker", minMs: 30000 }
+];
+const ETC_ROUTE = ETC_BOSSES.map((b) => b.id).join(",");   // a different boss list gets its own leaderboard
+const ETC_MIN_MS = ETC_BOSSES.reduce((n, b) => n + b.minMs, 0);
+const ETC_MAX_MS = 2 * 60 * 60 * 1000;         // runs longer than 2 hours don't count
+const ETC_CLOCK_SLACK_MS = 4000;               // allowed difference between the browser's time and the Worker's clock
+const ETC_SUBMIT_WINDOW_MS = 15 * 60 * 1000;   // how long after finishing a name can be added
+const ETC_BOARD_SIZE = 10;
+const ETC_NAME_MAX = 20;
+const ETC_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u;
+const ETC_TOKEN_RE = /^[0-9a-f-]{36}$/;
+
+async function etcStart(request, env) {
+  if (await tooFast(env.RUN_LIMITER, request)) return json(SLOW_DOWN, 429);
+  const token = crypto.randomUUID();
+  const now = Date.now();
+  await env.DB.prepare("INSERT INTO etc_runs (token, started_at) VALUES (?, ?)").bind(token, now).run();
+  // now and then, clear out old runs (finished ones are already copied to etc_times when uploaded)
+  if (Math.random() < 0.05) {
+    await env.DB.prepare("DELETE FROM etc_runs WHERE started_at < ?").bind(now - 24 * 60 * 60 * 1000).run();
+  }
+  return json({ token });
+}
+
+async function etcFinish(request, env) {
+  if (await tooFast(env.RUN_LIMITER, request)) return json(SLOW_DOWN, 429);
+  const { body, error } = await readJson(request);
+  if (error) return error;
+  const now = Date.now();
+  const token = typeof body.token === "string" ? body.token : "";
+  if (!ETC_TOKEN_RE.test(token)) return json({ error: "This run wasn't started properly." }, 400);
+  const time = body.time_ms;
+  if (!Number.isInteger(time) || time <= 0) return json({ error: "Invalid time." }, 400);
+  const route = Array.isArray(body.bosses) ? body.bosses.join(",") : "";
+  if (route !== ETC_ROUTE) return json({ error: "The game was updated. Refresh the page to play the new version." }, 409);
+
+  const run = await env.DB.prepare("SELECT started_at, finished_at FROM etc_runs WHERE token = ?").bind(token).first();
+  if (!run) return json({ error: "This run wasn't started properly." }, 404);
+  if (run.finished_at) return json({ error: "This run is already finished." }, 409);
+  const elapsed = now - run.started_at;
+  if (elapsed > ETC_MAX_MS) return json({ error: "This run took too long to count." }, 400);
+  if (time < ETC_MIN_MS) return json({ error: "That time isn't possible." }, 400);
+  if (Math.abs(elapsed - time) > ETC_CLOCK_SLACK_MS) return json({ error: "The run's time didn't match the server's clock." }, 400);
+
+  const res = await env.DB
+    .prepare("UPDATE etc_runs SET finished_at = ?, time_ms = ?, route = ? WHERE token = ? AND finished_at IS NULL")
+    .bind(now, time, route, token).run();
+  if (res && res.meta && res.meta.changes === 0) return json({ error: "This run is already finished." }, 409);
+  const faster = await env.DB
+    .prepare("SELECT COUNT(*) AS n FROM (SELECT MIN(time_ms) AS best FROM etc_times WHERE route = ? GROUP BY name COLLATE NOCASE) WHERE best < ?")
+    .bind(route, time).first();
+  return json({ ok: true, time_ms: time, rank: (faster ? faster.n : 0) + 1 });
+}
+
+async function etcSubmit(request, env) {
+  if (await tooFast(env.SUBMIT_LIMITER, request)) return json(SLOW_DOWN, 429);
+  const { body, error } = await readJson(request);
+  if (error) return error;
+  const token = typeof body.token === "string" ? body.token : "";
+  if (!ETC_TOKEN_RE.test(token)) return json({ error: "This run wasn't started properly." }, 400);
+  const name = clean(body.name).replace(/\s+/g, " ");
+  if (!name) return json({ error: "Add your name." }, 400);
+  if ([...name].length > ETC_NAME_MAX) return json({ error: "Keep your name to " + ETC_NAME_MAX + " characters or fewer." }, 400);
+  if (!ETC_NAME_RE.test(name)) return json({ error: "Use letters, numbers, spaces, dots, dashes or underscores." }, 400);
+
+  // claim the run in one step so the same run can't be uploaded twice
+  const run = await env.DB
+    .prepare("UPDATE etc_runs SET submitted = 1 WHERE token = ? AND finished_at IS NOT NULL AND submitted = 0 AND finished_at > ? " +
+             "RETURNING time_ms, route")
+    .bind(token, Date.now() - ETC_SUBMIT_WINDOW_MS).first();
+  if (!run) return json({ error: "This run can't be uploaded (already uploaded, too old, or not finished)." }, 409);
+  await env.DB.prepare("INSERT INTO etc_times (route, name, time_ms) VALUES (?, ?, ?)").bind(run.route, name, run.time_ms).run();
+  return json({ ok: true }, 201);
+}
+
+async function etcLeaderboard(env) {
+  // each name's best time; names are grouped ignoring capitalization
+  const { results } = await env.DB
+    .prepare("SELECT name, MIN(time_ms) AS time_ms FROM etc_times WHERE route = ? " +
+             "GROUP BY name COLLATE NOCASE ORDER BY time_ms, MIN(id) LIMIT ?")
+    .bind(ETC_ROUTE, ETC_BOARD_SIZE).all();
+  return json({ route: ETC_ROUTE, times: results });
+}
+
+async function handleEtc(request, env, path) {
+  const routes = {
+    "/api/etc/leaderboard": ["GET", () => etcLeaderboard(env)],
+    "/api/etc/run/start": ["POST", () => etcStart(request, env)],
+    "/api/etc/run/finish": ["POST", () => etcFinish(request, env)],
+    "/api/etc/run/submit": ["POST", () => etcSubmit(request, env)]
+  };
+  const r = routes[path];
+  if (!r) return json({ error: "Not found." }, 404);
+  return request.method === r[0] ? r[1]() : json({ error: "Method not allowed." }, 405);
+}
+
+
 // ---------- admin (protected by the ADMIN_TOKEN secret) ----------
 
 async function sha256(text) {
@@ -216,6 +327,15 @@ export default {
       } catch (err) {
         console.error("admin error:", err && err.message);
         return json({ error: "The database isn't available right now." }, 500);
+      }
+    }
+
+    if (path.startsWith("/api/etc/")) {
+      try {
+        return await handleEtc(request, env, path);
+      } catch (err) {
+        console.error("etc error:", err && err.message);
+        return json({ error: "The leaderboard isn't available right now." }, 500);
       }
     }
 
