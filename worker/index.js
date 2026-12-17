@@ -149,13 +149,18 @@ async function leaderboard(env) {
   return json({ upvotes: trim(byUpvotes.results), submissions: trim(bySubmissions.results) });
 }
 
-// ---------- Escape the chat: speedrun leaderboard ----------
+// ---------- Escape the chat: speedrun leaderboards ----------
 //
-// A run is timed in the browser, but the Worker keeps its own clock so the browser can't just claim a time:
-//   1. POST /api/etc/run/start   -> the Worker stores a random, single-use run token with the server's start time.
-//   2. POST /api/etc/run/finish  -> sent the moment the final boss dies. The Worker checks the token, the boss list,
-//      the minimum plausible time, and that the browser's time matches the Worker's own clock (within a few seconds).
-//   3. POST /api/etc/run/submit  -> adds a name to a finished run (once, within 15 minutes) and puts it on the board.
+// Two boards: full runs (all bosses in order, total time) and per-boss records (fastest single kill of each boss).
+// Times are measured in the browser, but the Worker keeps its own clock for every boss so it can't just be told a time:
+//   1. POST /api/etc/run/start {mode, boss}  -> random single-use token; the Worker notes when that boss fight began.
+//        mode "full" = a full run (starts at the first boss), mode "boss" = one boss picked at the console.
+//   2. POST /api/etc/run/enter {token, boss} -> (full runs, later bosses) the Worker notes when the next fight began.
+//   3. POST /api/etc/run/kill {token, boss, ms, total_ms, version} -> sent the moment a boss dies. The boss time must be
+//        at least that boss's minimum and match the Worker's clock for that fight within a few seconds. On the last boss
+//        the run is finished (and for full runs the total is checked against the Worker's clock the same way).
+//   4. POST /api/etc/run/submit {token, name} -> once, within 15 minutes. A full run adds its total to the run board
+//        and every boss time to the per-boss board; a single-boss run only goes on the per-boss board.
 // This stops hand-made, edited or replayed requests. It can't stop someone who modifies the game itself to play
 // faster: nothing that runs fully in the browser can be made cheat-proof, so bad entries may still need deleting by hand.
 
@@ -165,11 +170,12 @@ async function leaderboard(env) {
 const ETC_BOSSES = [
   { id: "tidebreaker", minMs: 21000 }
 ];
-// Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts a fresh board.
+// Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts fresh boards.
 // v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase.
 const ETC_VERSION = 2;
-const ETC_IDS = ETC_BOSSES.map((b) => b.id).join(",");
-const ETC_ROUTE = ETC_IDS + "@v" + ETC_VERSION;   // a different boss list or version gets its own leaderboard
+const ETC_BOSS = Object.fromEntries(ETC_BOSSES.map((b) => [b.id, b]));
+const ETC_ROUTE = ETC_BOSSES.map((b) => b.id).join(",") + "@v" + ETC_VERSION;   // the full-run board
+const etcBossRoute = (id) => "boss:" + id + "@v" + ETC_VERSION;                  // one per-boss board per boss
 const ETC_MIN_MS = ETC_BOSSES.reduce((n, b) => n + b.minMs, 0);
 const ETC_MAX_MS = 2 * 60 * 60 * 1000;         // runs longer than 2 hours don't count
 const ETC_CLOCK_SLACK_MS = 4000;               // allowed difference between the browser's time and the Worker's clock
@@ -178,55 +184,113 @@ const ETC_BOARD_SIZE = 10;
 const ETC_NAME_MAX = 20;
 const ETC_NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]*$/u;
 const ETC_TOKEN_RE = /^[0-9a-f-]{36}$/;
+const REFRESH = { error: "The game was updated. Refresh the page to play the new version." };
+
+const tokenOf = (body) => (typeof body.token === "string" && ETC_TOKEN_RE.test(body.token) ? body.token : "");
+const parseSplits = (s) => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+
+// where a time would place: 1 + the number of names with a better best time on that board
+async function etcRank(env, route, ms) {
+  const row = await env.DB
+    .prepare("SELECT COUNT(*) AS n FROM (SELECT MIN(time_ms) AS best FROM etc_times WHERE route = ? GROUP BY name COLLATE NOCASE) WHERE best < ?")
+    .bind(route, ms).first();
+  return (row ? row.n : 0) + 1;
+}
 
 async function etcStart(request, env) {
   if (await tooFast(env.RUN_LIMITER, request)) return json(SLOW_DOWN, 429);
+  const { body, error } = await readJson(request);
+  if (error) return error;
+  let route;
+  if (body.mode === "full" && body.boss === ETC_BOSSES[0].id) route = ETC_ROUTE;
+  else if (body.mode === "boss" && ETC_BOSS[body.boss]) route = etcBossRoute(body.boss);
+  else return json(REFRESH, 409);
   const token = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.prepare("INSERT INTO etc_runs (token, started_at) VALUES (?, ?)").bind(token, now).run();
-  // now and then, clear out old runs (finished ones are already copied to etc_times when uploaded)
+  await env.DB.prepare("INSERT INTO etc_runs (token, started_at, route, splits) VALUES (?, ?, ?, ?)")
+    .bind(token, now, route, JSON.stringify([{ id: body.boss, in: now }])).run();
+  // now and then, clear out old runs (uploaded ones are already copied to etc_times)
   if (Math.random() < 0.05) {
     await env.DB.prepare("DELETE FROM etc_runs WHERE started_at < ?").bind(now - 24 * 60 * 60 * 1000).run();
   }
   return json({ token });
 }
 
-async function etcFinish(request, env) {
+async function etcLoadRun(env, token) {
+  return env.DB.prepare("SELECT started_at, finished_at, route, splits FROM etc_runs WHERE token = ?").bind(token).first();
+}
+
+// save new splits only if nobody else changed the run in between (stops two requests racing each other)
+async function etcSaveSplits(env, token, oldSplits, splits, finish) {
+  const sql = finish
+    ? "UPDATE etc_runs SET splits = ?, finished_at = ?, time_ms = ? WHERE token = ? AND splits = ? AND finished_at IS NULL"
+    : "UPDATE etc_runs SET splits = ? WHERE token = ? AND splits = ? AND finished_at IS NULL";
+  const binds = finish ? [JSON.stringify(splits), finish.at, finish.ms, token, oldSplits] : [JSON.stringify(splits), token, oldSplits];
+  const res = await env.DB.prepare(sql).bind(...binds).run();
+  return !(res && res.meta && res.meta.changes === 0);
+}
+
+async function etcEnter(request, env) {
   if (await tooFast(env.RUN_LIMITER, request)) return json(SLOW_DOWN, 429);
   const { body, error } = await readJson(request);
   if (error) return error;
-  const now = Date.now();
-  const token = typeof body.token === "string" ? body.token : "";
-  if (!ETC_TOKEN_RE.test(token)) return json({ error: "This run wasn't started properly." }, 400);
-  const time = body.time_ms;
-  if (!Number.isInteger(time) || time <= 0) return json({ error: "Invalid time." }, 400);
-  const ids = Array.isArray(body.bosses) ? body.bosses.join(",") : "";
-  if (ids !== ETC_IDS || body.version !== ETC_VERSION) return json({ error: "The game was updated. Refresh the page to play the new version." }, 409);
+  const token = tokenOf(body);
+  const run = token && await etcLoadRun(env, token);
+  if (!run || run.route !== ETC_ROUTE || run.finished_at) return json({ error: "This run can't continue." }, 409);
+  const splits = parseSplits(run.splits);
+  const last = splits[splits.length - 1];
+  const next = ETC_BOSSES[splits.length];
+  if (!last || !last.out || !next || body.boss !== next.id) return json({ error: "That's not the next boss in the run." }, 409);
+  if (Date.now() - run.started_at > ETC_MAX_MS) return json({ error: "This run took too long to count." }, 400);
+  splits.push({ id: next.id, in: Date.now() });
+  if (!await etcSaveSplits(env, token, run.splits, splits)) return json({ error: "This run can't continue." }, 409);
+  return json({ ok: true });
+}
 
-  const run = await env.DB.prepare("SELECT started_at, finished_at FROM etc_runs WHERE token = ?").bind(token).first();
+async function etcKill(request, env) {
+  if (await tooFast(env.RUN_LIMITER, request)) return json(SLOW_DOWN, 429);
+  const { body, error } = await readJson(request);
+  if (error) return error;
+  if (body.version !== ETC_VERSION) return json(REFRESH, 409);
+  const now = Date.now();
+  const token = tokenOf(body);
+  if (!token) return json({ error: "This run wasn't started properly." }, 400);
+  const run = await etcLoadRun(env, token);
   if (!run) return json({ error: "This run wasn't started properly." }, 404);
   if (run.finished_at) return json({ error: "This run is already finished." }, 409);
-  const elapsed = now - run.started_at;
-  if (elapsed > ETC_MAX_MS) return json({ error: "This run took too long to count." }, 400);
-  if (time < ETC_MIN_MS) return json({ error: "That time isn't possible." }, 400);
-  if (Math.abs(elapsed - time) > ETC_CLOCK_SLACK_MS) return json({ error: "The run's time didn't match the server's clock." }, 400);
+  if (now - run.started_at > ETC_MAX_MS) return json({ error: "This run took too long to count." }, 400);
 
-  const res = await env.DB
-    .prepare("UPDATE etc_runs SET finished_at = ?, time_ms = ?, route = ? WHERE token = ? AND finished_at IS NULL")
-    .bind(now, time, ETC_ROUTE, token).run();
-  if (res && res.meta && res.meta.changes === 0) return json({ error: "This run is already finished." }, 409);
-  const faster = await env.DB
-    .prepare("SELECT COUNT(*) AS n FROM (SELECT MIN(time_ms) AS best FROM etc_times WHERE route = ? GROUP BY name COLLATE NOCASE) WHERE best < ?")
-    .bind(ETC_ROUTE, time).first();
-  return json({ ok: true, time_ms: time, rank: (faster ? faster.n : 0) + 1 });
+  const splits = parseSplits(run.splits);
+  const cur = splits[splits.length - 1];
+  if (!cur || cur.out || cur.id !== body.boss || !ETC_BOSS[cur.id]) return json({ error: "That boss isn't being fought in this run." }, 409);
+  const ms = body.ms;
+  if (!Number.isInteger(ms) || ms < ETC_BOSS[cur.id].minMs) return json({ error: "That time isn't possible." }, 400);
+  if (Math.abs(now - cur.in - ms) > ETC_CLOCK_SLACK_MS) return json({ error: "The boss time didn't match the server's clock." }, 400);
+  cur.out = now; cur.ms = ms;
+
+  const full = run.route === ETC_ROUTE;
+  const final = !full || splits.length === ETC_BOSSES.length;
+  let total = ms;
+  if (final && full) {
+    total = body.total_ms;
+    if (!Number.isInteger(total) || total < ETC_MIN_MS) return json({ error: "That time isn't possible." }, 400);
+    if (Math.abs(now - run.started_at - total) > ETC_CLOCK_SLACK_MS) return json({ error: "The run's time didn't match the server's clock." }, 400);
+    if (splits.reduce((n, s) => n + s.ms, 0) > total + ETC_CLOCK_SLACK_MS) return json({ error: "The boss times don't add up." }, 400);
+  }
+  if (!await etcSaveSplits(env, token, run.splits, splits, final ? { at: now, ms: total } : null)) {
+    return json({ error: "This boss was already counted." }, 409);
+  }
+  const out = { ok: true, final, boss_rank: await etcRank(env, etcBossRoute(cur.id), ms) };
+  if (final && full) out.rank = await etcRank(env, ETC_ROUTE, total);
+  return json(out);
 }
 
 async function etcSubmit(request, env) {
   if (await tooFast(env.SUBMIT_LIMITER, request)) return json(SLOW_DOWN, 429);
   const { body, error } = await readJson(request);
   if (error) return error;
-  const token = typeof body.token === "string" ? body.token : "";
-  if (!ETC_TOKEN_RE.test(token)) return json({ error: "This run wasn't started properly." }, 400);
+  const token = tokenOf(body);
+  if (!token) return json({ error: "This run wasn't started properly." }, 400);
   const name = clean(body.name).replace(/\s+/g, " ");
   if (!name) return json({ error: "Add your name." }, 400);
   if ([...name].length > ETC_NAME_MAX) return json({ error: "Keep your name to " + ETC_NAME_MAX + " characters or fewer." }, 400);
@@ -235,34 +299,49 @@ async function etcSubmit(request, env) {
   // claim the run in one step so the same run can't be uploaded twice
   const run = await env.DB
     .prepare("UPDATE etc_runs SET submitted = 1 WHERE token = ? AND finished_at IS NOT NULL AND submitted = 0 AND finished_at > ? " +
-             "RETURNING time_ms, route")
+             "RETURNING time_ms, route, splits")
     .bind(token, Date.now() - ETC_SUBMIT_WINDOW_MS).first();
   if (!run) return json({ error: "This run can't be uploaded (already uploaded, too old, or not finished)." }, 409);
-  await env.DB.prepare("INSERT INTO etc_times (route, name, time_ms) VALUES (?, ?, ?)").bind(run.route, name, run.time_ms).run();
+  const insert = "INSERT INTO etc_times (route, name, time_ms) VALUES (?, ?, ?)";
+  const rows = [];
+  if (run.route === ETC_ROUTE) {
+    rows.push(env.DB.prepare(insert).bind(run.route, name, run.time_ms));
+    for (const s of parseSplits(run.splits)) if (s.ms) rows.push(env.DB.prepare(insert).bind(etcBossRoute(s.id), name, s.ms));
+  } else {
+    rows.push(env.DB.prepare(insert).bind(run.route, name, run.time_ms));   // single boss: per-boss board only
+  }
+  await env.DB.batch(rows);
   return json({ ok: true }, 201);
 }
 
 async function etcLeaderboard(env) {
-  // each name's best time; names are grouped ignoring capitalization
+  // full runs: each name's best time; names are grouped ignoring capitalization
   const { results } = await env.DB
     .prepare("SELECT name, MIN(time_ms) AS time_ms FROM etc_times WHERE route = ? " +
              "GROUP BY name COLLATE NOCASE ORDER BY time_ms, MIN(id) LIMIT ?")
     .bind(ETC_ROUTE, ETC_BOARD_SIZE).all();
-  return json({ route: ETC_ROUTE, times: results });
+  // per boss: only the record (the single fastest kill)
+  const bosses = [];
+  for (const b of ETC_BOSSES) {
+    const rec = await env.DB.prepare("SELECT name, time_ms FROM etc_times WHERE route = ? ORDER BY time_ms, id LIMIT 1")
+      .bind(etcBossRoute(b.id)).first();
+    bosses.push(rec ? { id: b.id, name: rec.name, time_ms: rec.time_ms } : { id: b.id });
+  }
+  return json({ route: ETC_ROUTE, times: results, bosses });
 }
 
 async function handleEtc(request, env, path) {
   const routes = {
     "/api/etc/leaderboard": ["GET", () => etcLeaderboard(env)],
     "/api/etc/run/start": ["POST", () => etcStart(request, env)],
-    "/api/etc/run/finish": ["POST", () => etcFinish(request, env)],
+    "/api/etc/run/enter": ["POST", () => etcEnter(request, env)],
+    "/api/etc/run/kill": ["POST", () => etcKill(request, env)],
     "/api/etc/run/submit": ["POST", () => etcSubmit(request, env)]
   };
   const r = routes[path];
-  if (!r) return json({ error: "Not found." }, 404);
+  if (!r) return json(path === "/api/etc/run/finish" ? REFRESH : { error: "Not found." }, path === "/api/etc/run/finish" ? 409 : 404);
   return request.method === r[0] ? r[1]() : json({ error: "Method not allowed." }, 405);
 }
-
 
 // ---------- admin (protected by the ADMIN_TOKEN secret) ----------
 

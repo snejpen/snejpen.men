@@ -45,18 +45,21 @@ Main pieces in the script, top to bottom:
   Outfit and weapon choice are saved in localStorage under `etcOutfit`.
 - `drawHearts()` — the 3 pixel hearts HUD.
 - Scenes: `lobby` → (door) → `intro` → `boss`. `go(fn)` does the fade between them.
-- Leaderboard: `BOARD` / `drawBoard()` is the "LEADERBOARD" chalkboard right of the gun rack (top 3; `E` opens the top 10).
-  The timer (`run`, `startRun()`, `killBoss()`, `drawTimer()`) is real time: it starts when a boss fight starts
-  (`enterBoss()`) and stops when the last boss in `CFG.run.bosses` dies. Dying or `Esc` drops the run.
-  Back in the lobby the `submit` menu asks for a name. Server side is `/api/etc/*` in `worker/index.js`
-  (tables `etc_runs` and `etc_times` in `schema.sql`).
+- Leaderboards: `BOARD` / `drawBoard()` ("LEADERBOARD", full runs, top 3; `E` opens the top 10) and `BOSSBOARD` /
+  `drawBossBoard()` ("BOSS RECORDS", the single fastest kill of each boss). Names come from `CFG.run.names`.
+- Boss select console: `CONSOLE` / `drawConsole()` on the right wall above the door. `E` → pick a boss → `pickBoss()`
+  teleports straight into that fight (no intro) as a `boss` run. Those times only go on the boss records.
+- Runs: `enterBossRun(id, mode)` / `killBoss(id)` / `drawTimer()`. Real time; each boss is timed from entering its room
+  until it dies (`run.splits`), a full run also has the total. Dying or `Esc` drops the run. Back in the lobby the
+  `submit` menu asks for a name: a full run uploads the total and every boss time, a boss run only its boss time.
+  Server side is `/api/etc/*` in `worker/index.js` (tables `etc_runs` and `etc_times` in `schema.sql`).
 - Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
   (with a `minMs` = fastest realistic kill), and call `killBoss('<id>')` when it dies. A new boss list gets a fresh
   leaderboard (times are stored per `route`), since times with more bosses aren't comparable.
   When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 2).
-- Anti-cheat: the Worker hands out a random single-use run token and keeps its own start time; the finish is
-  rejected if the browser's time differs from the Worker's clock by more than 4 s, is under the minimum, uses the
-  wrong boss list, or the token was already used. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
+- Anti-cheat: the Worker hands out a random single-use run token and notes the server time each boss fight starts
+  (`/run/start`, `/run/enter`); each kill (`/run/kill`) is rejected if the boss time differs from the Worker's clock by
+  more than 4 s or is under that boss's minimum, and the full-run total is checked the same way. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
   A modified game client can still cheat; delete bad rows with `DELETE FROM etc_times WHERE id = …`.
 
 ## Decisions so far
