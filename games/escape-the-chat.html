@@ -1610,7 +1610,15 @@ function updateShots(dt) {
 function drawShots() {
   for (const s of shots) {
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
-    if (s.kind === 'knife') {
+    if (s.kind === 'chefknife') {   // Nispy's big gyuto, flying point first: wooden handle, bolster, long wide blade
+      ctx.fillStyle = '#0006'; ctx.fillRect(-22, 14, 44, 4);
+      ctx.fillStyle = '#3a2a20'; ctx.fillRect(-24, -3, 15, 6); ctx.fillStyle = '#56402f'; ctx.fillRect(-24, -3, 15, 1.6);
+      ctx.fillStyle = '#1a1b1f'; ctx.fillRect(-10, -3.6, 3, 7.2);
+      const g = ctx.createLinearGradient(0, -4, 0, 6); g.addColorStop(0, '#9aa1ab'); g.addColorStop(.5, '#eef1f5'); g.addColorStop(1, '#c3c9d1');
+      ctx.fillStyle = g; poly(ctx, [-7, -3.4, 18, -3.4, 26, -1.2, 17, 3.2, -7, 6.4]);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-5, 4.6, 20, 1);
+      ctx.fillStyle = '#7d848e'; ctx.fillRect(-7, -3.4, 25, .9);
+    } else if (s.kind === 'knife') {
       ctx.fillStyle = '#0006'; ctx.fillRect(-10, 12, 20, 3);
       ctx.fillStyle = '#2b2b33'; ctx.fillRect(-11, -2, 7, 4);
       ctx.fillStyle = '#dfe6ee'; poly(ctx, [-4, -3, 12, 0, -4, 3]);
@@ -2301,7 +2309,7 @@ const nispy = {
   throwKnife(a, speed, dmg) {
     const side = (this.hand = -this.hand) * 9;   // alternate hands: a little to one side, then the other
     const x = this.x - Math.sin(a) * side, y = this.throwY + Math.cos(a) * side * .5;
-    shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, dmg, kind: 'knife', r: 7 });
+    shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, dmg, kind: 'chefknife', r: 8 });
   },
   update(dt) {
     this.hitT -= dt;

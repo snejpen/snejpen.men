@@ -92,7 +92,7 @@ Main pieces in the script, top to bottom:
   listed in `CFG.preview`, not in `CFG.run.bosses`, so he isn't in a full run, has no timer and nothing goes to the
   leaderboard; the boss select console shows him as "Preview · not timed yet" and plays his intro first
   (`BOSSES.nispy.preview`). He has health (`CFG.nispy.hp`) and walks around between his two breakpoints, with no regular
-  attacks yet. At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws them one after another in a line
+  attacks yet. At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws big chef's knives (shot kind `chefknife`) one after another in a line
   that starts a bit behind you and sweeps a full 360° (a dashed line and an arrow show the start and the direction), so
   you run a lap around him. At 33% (`flurry`) he leaps back to the middle for the blade flurry: rings of knives across
   the room, every other ring shifted half a gap, so you zigzag between them. He can't be hit in the air. Look: lean,
