@@ -88,15 +88,18 @@ Main pieces in the script, top to bottom:
   so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
-- Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3, a preview for now.
-  He has no moves and can't be hurt yet; he stands in his kitchen (red quarry tiles, steel counters, a six-burner range)
-  watching you, and the left door is open from the start. He's listed in `CFG.preview`, not in `CFG.run.bosses`, so he
-  isn't in a full run, has no timer and nothing goes to the leaderboard; the boss select console shows him as
-  "Preview · no fight yet" and plays his intro first (`BOSSES.nispy.preview`). Look: lean, backwards dark cap with the
-  snapback strap over the forehead, a thin moustache into a short chin beard, charcoal chef jacket with short sleeves,
-  black arm sleeves, a black watch, a gyuto knife. Poses: `low` (idle), `cross`, `raise`, `point`. Intro: a kitchen
-  after close with pans on a rail; the range flares as he folds his arms. When he gets a fight, add him to
-  `CFG.run.bosses` and `ETC_BOSSES` in the worker and drop him from `CFG.preview`.
+- Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3, still a preview:
+  listed in `CFG.preview`, not in `CFG.run.bosses`, so he isn't in a full run, has no timer and nothing goes to the
+  leaderboard; the boss select console shows him as "Preview · not timed yet" and plays his intro first
+  (`BOSSES.nispy.preview`). He has health (`CFG.nispy.hp`) and walks around between his two breakpoints, with no regular
+  attacks yet. At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws them one after another in a line
+  that starts a bit behind you and sweeps a full 360° (a dashed line and an arrow show the start and the direction), so
+  you run a lap around him. At 33% (`flurry`) he leaps back to the middle for the blade flurry: rings of knives across
+  the room, every other ring shifted half a gap, so you zigzag between them. He can't be hit in the air. Look: lean,
+  backwards dark cap, thin moustache into a short chin beard, charcoal chef jacket, black arm sleeves, a black watch, a
+  gyuto. Poses: `low` (idle), `cross`, `raise`, `point`, `dualA`/`dualB` (throwing). Intro: a kitchen after close;
+  the range flares as he folds his arms. When he's done, add him to `CFG.run.bosses` and `ETC_BOSSES` in the worker
+  and drop him from `CFG.preview`.
 - Solid floor props: `SOLIDS` lists boxes per room that you can't walk through (Graycen's crates, `CRATES`; Nispy's
   prep counter and range). `pushOut()` keeps the player (and the lobby props, via `propsCollide()`) out of them;
   Graycen's walk targets avoid them (`pathBlocked()`) and he's pushed out after a smoke vanish. Bullets, shots and the
