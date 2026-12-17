@@ -166,15 +166,15 @@ async function leaderboard(env) {
 
 // The bosses a full run has to kill, in order. The last one is the final boss.
 // Add a boss here (and to CFG.run.bosses in games/escape-the-chat.html) to make it part of the run.
-// minMs = the fastest that boss can realistically be killed (Gomel: 1876 hp / 80 dps with the SMG ≈ 23.5 s).
+// minMs = the fastest that boss can realistically be killed (Gomel: 1407 hp / 80 dps with the SMG ≈ 17.6 s).
 const ETC_BOSSES = [
-  { id: "tidebreaker", minMs: 21000 },
+  { id: "tidebreaker", minMs: 16000 },   // Gomel: 1407 hp / 80 dps ≈ 17.6 s
   { id: "vibe", minMs: 30000 },         // Graycen: 1800 hp / 80 dps ≈ 22.5 s, plus ~12 s where he can't be hit (volleys, backstab)
   { id: "nispy", minMs: 24000 }         // Nispy: 1600 hp / 80 dps = 20 s, plus his two leaps to the middle and the grease at the start
 ];
 // Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts fresh boards.
-// v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase.
-const ETC_VERSION = 3;
+// v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase, v3 = Graycen's attacks, v4 = Gomel at 1407 hp.
+const ETC_VERSION = 4;
 const ETC_BOSS = Object.fromEntries(ETC_BOSSES.map((b) => [b.id, b]));
 const ETC_ROUTE = ETC_BOSSES.map((b) => b.id).join(",") + "@v" + ETC_VERSION;   // the full-run board
 const etcBossRoute = (id) => "boss:" + id + "@v" + ETC_VERSION;                  // one per-boss board per boss
