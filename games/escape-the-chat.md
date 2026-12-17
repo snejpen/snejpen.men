@@ -91,5 +91,9 @@ Main pieces in the script, top to bottom:
 - Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
   slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
   Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
+  Picking one up plays `drawItemShow()`: the player holds it overhead with light rays and an "ITEM UNLOCKED!" banner
+  for `ITEM_SHOW` seconds (they can't move meanwhile).
+- Boss hitboxes: bullets hit a box from the feet to the top of the head (`hitTest`, sizes in `GOMEL_BOX` /
+  `GRAYCEN_BOX`), so legs count. Gomel's rolling ball is still a circle.
 - Test key `9`: instantly kills the boss in the room. It marks the run as a TEST RUN, which can't be uploaded.
 - `R` in the lobby resets an unfinished run.
