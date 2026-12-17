@@ -1227,13 +1227,14 @@ const graycen = {
 // The 33% backstab, shown full screen like a boss intro. ct = seconds into the cutscene (0..VS.cut).
 // He creeps out of the dark behind the player, pulls a knife, glint, slash, red flash. Damage lands at STAB.hit.
 const STAB = { creep: [.35, 1.45], draw: 1.45, glint: 1.75, hit: 2.05, out: 3.0 };
+const cutLayer = document.createElement('canvas'); cutLayer.width = A.w; cutLayer.height = A.h;
 function drawStabCut(c, ct) {
   const Wd = A.w, H = A.h, ground = H - 78, px = 610, hitK = ct - STAB.hit;
   c.save();
   if (hitK > 0 && hitK < .25) c.translate((Math.random() - .5) * 18, (Math.random() - .5) * 12);
   // dark alley: near black, a cold light from above on the player
   c.fillStyle = '#07060a'; c.fillRect(-20, -20, Wd + 40, H + 40);
-  const g = c.createRadialGradient(px, ground - 120, 20, px, ground - 120, 330);
+  const g = c.createRadialGradient(px - 80, ground - 140, 30, px - 80, ground - 140, 620);
   g.addColorStop(0, 'rgba(150,160,190,.32)'); g.addColorStop(1, 'rgba(150,160,190,0)'); c.fillStyle = g; c.fillRect(0, 0, Wd, H);
   c.fillStyle = '#14121a'; c.fillRect(0, ground, Wd, H - ground);
   c.fillStyle = 'rgba(150,160,190,.18)'; c.beginPath(); c.ellipse(px, ground + 4, 170, 18, 0, 0, TAU); c.fill();
@@ -1245,14 +1246,12 @@ function drawStabCut(c, ct) {
   // Graycen: slides in from the dark on the left, stops right behind the player
   const ck = easeOut(clamp((ct - STAB.creep[0]) / (STAB.creep[1] - STAB.creep[0]))), gx = -160 + ck * (px - 110 + 160), s = 1.85;
   const pose = ct < STAB.draw ? 'clasp' : ct < STAB.hit ? 'knife' : 'slash';
-  c.save(); c.globalAlpha = .35 + .65 * clamp((ct - STAB.creep[0]) / .9);
-  drawGraycen(c, gx, ground, s, now * .5, 0, 0, pose);
-  c.restore();
-  // shadow over him until the knife comes out
-  const shade = c.createLinearGradient(gx - 120, 0, gx + 140, 0);
-  const sa = .75 * (1 - clamp((ct - STAB.draw) / .4));
-  shade.addColorStop(0, `rgba(7,6,10,${sa + .15})`); shade.addColorStop(1, `rgba(7,6,10,${sa * .4})`);
-  c.fillStyle = shade; c.fillRect(gx - 140, 0, 290, ground);
+  // drawn on his own layer so the shadow darkens only him, not a block of the screen
+  const lc = cutLayer.getContext('2d'); lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, A.w, A.h);
+  drawGraycen(lc, gx, ground, s, now * .5, 0, 0, pose);
+  const sa = .8 * (1 - clamp((ct - STAB.draw) / .4));   // in shadow until the knife comes out
+  if (sa > 0) { lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = `rgba(7,6,10,${sa})`; lc.fillRect(0, 0, A.w, A.h); }
+  c.save(); c.globalAlpha = .35 + .65 * clamp((ct - STAB.creep[0]) / .9); c.drawImage(cutLayer, 0, 0); c.restore();
   // sunglasses catch the light while he creeps
   if (ct > STAB.creep[0] && ct < STAB.draw) { const hy = ground - (158 + 26) * s; c.fillStyle = '#d9b45a'; c.fillRect(gx - 12 * s, hy, 24 * s, 2.5); c.fillStyle = '#fff'; c.fillRect(gx + 3, hy + 4, 7, 3); }
   // glint on the raised knife
