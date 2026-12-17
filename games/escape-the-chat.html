@@ -106,7 +106,7 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker', 'vibe', 'nispy'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', nispy: 'Nispy, The Chef' } },
+  run: { bosses: ['tidebreaker', 'vibe', 'nispy'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', nispy: 'The Chef' } },
   // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
   vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
     pistol: { aim: .55, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
