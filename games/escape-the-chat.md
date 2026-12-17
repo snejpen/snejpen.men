@@ -67,3 +67,18 @@ Main pieces in the script, top to bottom:
 - The tall hat option is called "Doug" in the wardrobe menu (renamed from "Tall cowboy hat" at Snej's request).
 - Graphics are smooth (not pixelated). `PIX` in the script can be raised (e.g. 3) for a pixelated look.
 - Text under the game and the "move with WASD" hint were removed on purpose.
+
+## Bosses and the run (added with Graycen)
+
+- Bosses are registered in `BOSSES` (entity, room, intro, door colours). An entity has `reset / update / draw /
+  drawMarker / drawHud / hit / kill`, `cx / cy / r`, `y`, `airborne`, `down`. `B` is the boss in the current room.
+- Order of a full run: `CFG.run.bosses` = Tidebreaker → `vibe` (Graycen phase 1, The Vibe Assassin). Keep it in step
+  with `ETC_BOSSES` in the worker. Changing the list starts a fresh full-run board; per-boss records are kept.
+- When a boss dies `bossDefeated(id)` drops `CFG.drops.hearts` hearts (each heals one heart) and, after 1.2 s, opens a
+  left door ("Back to start", the run continues and the lobby door then leads to the next boss) and, mid full run, a
+  right door to the next boss. Health carries over between bosses in a full run.
+- Graycen (`graycen`, `drawGraycen()`, `CFG.vibe`, room `vibe`, `drawVibeIntro()`): struts around, then alternates
+  a spinning burst of 3 rings of music notes with even gaps, and a 3-dash combo telegraphed by a red line (locks
+  for the last third). Below 50% ("VIBE SHIFT") the rings have more notes, he struts less, and fires aimed notes.
+- Test key `9`: instantly kills the boss in the room. It marks the run as a TEST RUN, which can't be uploaded.
+- `R` in the lobby resets an unfinished run.

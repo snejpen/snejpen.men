@@ -168,7 +168,8 @@ async function leaderboard(env) {
 // Add a boss here (and to CFG.run.bosses in games/escape-the-chat.html) to make it part of the run.
 // minMs = the fastest that boss can realistically be killed (Gomel: 1876 hp / 80 dps with the SMG ≈ 23.5 s).
 const ETC_BOSSES = [
-  { id: "tidebreaker", minMs: 21000 }
+  { id: "tidebreaker", minMs: 21000 },
+  { id: "vibe", minMs: 20000 }          // Graycen: 1800 hp / 80 dps ≈ 22.5 s
 ];
 // Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts fresh boards.
 // v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase.
