@@ -109,12 +109,12 @@ const CFG = {
   run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
   // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
   vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
-    pistol: { aim: .7, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
+    pistol: { aim: .55, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
     knives: { windup: .5, count: 5, spread: .45, speed: 330, damage: 1 },  // fan of throwing knives (spread = half the fan, radians)
     vanish: { smoke: .45, hidden: .7, windup: .6, radius: 66, damage: 2 }, // smoke bomb, reappears behind you, slashes around him
-    snipe: { track: 1.3, lock: .4, width: 16, damage: 2 },                  // laser follows you, freezes, then one shot down the line
+    snipe: { track: 1.05, lock: .35, width: 16, damage: 2 },                  // laser follows you, freezes, then one shot down the line
     // at 66%: leaps out of the arena, snipers line the right wall and shoot every lane but one, rounds times
-    volley: { at: .66, lanes: 8, aim: 2.6, fire: .3, gap: .6, rounds: 3, damage: 2, leave: .8, back: .8 },
+    volley: { at: .66, lanes: 8, aim: 2.0, fire: .3, gap: .45, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
@@ -1138,7 +1138,7 @@ const graycen = {
   },
   drawVolley() {
     const st = this.st, firing = st >= VV.aim && st < VV.aim + VV.fire, k = clamp(st / VV.aim), x0 = W, x1 = A.w - W - 30;
-    const inn = clamp(st / .3);
+    const inn = clamp(st / .15);
     for (let i = 0; i < VV.lanes; i++) {
       const y = W + i * laneH, cy = y + laneH / 2;
       if (i === this.safe) continue;   // no sniper, no laser: the player has to spot the gap
