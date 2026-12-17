@@ -161,11 +161,15 @@ async function leaderboard(env) {
 
 // The bosses a full run has to kill, in order. The last one is the final boss.
 // Add a boss here (and to CFG.run.bosses in games/escape-the-chat.html) to make it part of the run.
-// minMs = the fastest that boss can realistically be killed (Gomel: 2680 hp / 80 dps with the SMG ≈ 34 s).
+// minMs = the fastest that boss can realistically be killed (Gomel: 1876 hp / 80 dps with the SMG ≈ 23.5 s).
 const ETC_BOSSES = [
-  { id: "tidebreaker", minMs: 30000 }
+  { id: "tidebreaker", minMs: 21000 }
 ];
-const ETC_ROUTE = ETC_BOSSES.map((b) => b.id).join(",");   // a different boss list gets its own leaderboard
+// Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts a fresh board.
+// v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase.
+const ETC_VERSION = 2;
+const ETC_IDS = ETC_BOSSES.map((b) => b.id).join(",");
+const ETC_ROUTE = ETC_IDS + "@v" + ETC_VERSION;   // a different boss list or version gets its own leaderboard
 const ETC_MIN_MS = ETC_BOSSES.reduce((n, b) => n + b.minMs, 0);
 const ETC_MAX_MS = 2 * 60 * 60 * 1000;         // runs longer than 2 hours don't count
 const ETC_CLOCK_SLACK_MS = 4000;               // allowed difference between the browser's time and the Worker's clock
@@ -196,8 +200,8 @@ async function etcFinish(request, env) {
   if (!ETC_TOKEN_RE.test(token)) return json({ error: "This run wasn't started properly." }, 400);
   const time = body.time_ms;
   if (!Number.isInteger(time) || time <= 0) return json({ error: "Invalid time." }, 400);
-  const route = Array.isArray(body.bosses) ? body.bosses.join(",") : "";
-  if (route !== ETC_ROUTE) return json({ error: "The game was updated. Refresh the page to play the new version." }, 409);
+  const ids = Array.isArray(body.bosses) ? body.bosses.join(",") : "";
+  if (ids !== ETC_IDS || body.version !== ETC_VERSION) return json({ error: "The game was updated. Refresh the page to play the new version." }, 409);
 
   const run = await env.DB.prepare("SELECT started_at, finished_at FROM etc_runs WHERE token = ?").bind(token).first();
   if (!run) return json({ error: "This run wasn't started properly." }, 404);
@@ -209,11 +213,11 @@ async function etcFinish(request, env) {
 
   const res = await env.DB
     .prepare("UPDATE etc_runs SET finished_at = ?, time_ms = ?, route = ? WHERE token = ? AND finished_at IS NULL")
-    .bind(now, time, route, token).run();
+    .bind(now, time, ETC_ROUTE, token).run();
   if (res && res.meta && res.meta.changes === 0) return json({ error: "This run is already finished." }, 409);
   const faster = await env.DB
     .prepare("SELECT COUNT(*) AS n FROM (SELECT MIN(time_ms) AS best FROM etc_times WHERE route = ? GROUP BY name COLLATE NOCASE) WHERE best < ?")
-    .bind(route, time).first();
+    .bind(ETC_ROUTE, time).first();
   return json({ ok: true, time_ms: time, rank: (faster ? faster.n : 0) + 1 });
 }
 

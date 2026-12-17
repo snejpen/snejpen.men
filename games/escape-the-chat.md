@@ -19,7 +19,7 @@ Everything tunable is in the `CFG` object at the top of the script:
 - `weapons` — the gun rack: `smg` (8 shots/s, 10 dmg) and `pistol` (4 shots/s, 20 dmg). Add a new weapon here and
   in `drawWeapon()` and it appears on the rack menu.
 - `door` — door position on the right wall of the first room.
-- `gomel` — boss: `hp` 2680, wander speed and time, slam combo timing (`crouch`, `rise`, `hang`, `fall`, `recover`),
+- `gomel` — boss: `hp` 1876 (was 2680, cut 30%), wander speed and time, slam combo timing (`crouch`, `rise`, `hang`, `fall`, `recover`),
   number of slams, `landDamage` (2 = one heart), `landRadius` 100.
 - `wave` — the ring each slam sends out: speed, thickness, `gap` (opening width in px), `gaps` (3 openings),
   `drift` (how far the opening near the player is shifted sideways, capped so it's always reachable), `damage` (1 = half a heart).
@@ -34,6 +34,9 @@ Main pieces in the script, top to bottom:
 - `makeRoom()` / `ROOMS` — pre-rendered floors for the first room (`lobby`) and the boss room (`tide`).
 - `player` — movement, shooting, damage (`hurt()`), invulnerability flicker.
 - `gomel` — state machine: `wander` → `crouch` → `rise` → `hang` (red landing marker) → `fall` → slam → `land`, ×3, then back to `wander`.
+  At half health (`CFG.gomel.enrage`) he enrages: `curl` (1 s) → `roll` for the rest of the fight. The ball (`drawBall()`)
+  bounces off the walls at slightly random angles, speeds up slowly, hurts on contact (1 heart), and every wall hit
+  calls `gomel.wave(x, y)`, the same ring wave as a slam. Bullets still hit him while rolling.
   Bullets don't hit him while airborne.
 - `updateWaves()` / `drawWaves()` / `drawSplash()` — shockwave rings, splash droplets and ripples.
 - `drawHuman()` — the player: a little human in red shorts; outfit from `outfit` (hat, shirt, pants, weapon).
@@ -42,7 +45,7 @@ Main pieces in the script, top to bottom:
   Outfit and weapon choice are saved in localStorage under `etcOutfit`.
 - `drawHearts()` — the 3 pixel hearts HUD.
 - Scenes: `lobby` → (door) → `intro` → `boss`. `go(fn)` does the fade between them.
-- Speedrun leaderboard: `BOARD` / `drawBoard()` is the chalkboard next to the gun rack (top 3; `E` opens the top 10).
+- Leaderboard: `BOARD` / `drawBoard()` is the "LEADERBOARD" chalkboard right of the gun rack (top 3; `E` opens the top 10).
   The timer (`run`, `startRun()`, `killBoss()`, `drawTimer()`) is real time: it starts when a boss fight starts
   (`enterBoss()`) and stops when the last boss in `CFG.run.bosses` dies. Dying or `Esc` drops the run.
   Back in the lobby the `submit` menu asks for a name. Server side is `/api/etc/*` in `worker/index.js`
@@ -50,6 +53,7 @@ Main pieces in the script, top to bottom:
 - Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
   (with a `minMs` = fastest realistic kill), and call `killBoss('<id>')` when it dies. A new boss list gets a fresh
   leaderboard (times are stored per `route`), since times with more bosses aren't comparable.
+  When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 2).
 - Anti-cheat: the Worker hands out a random single-use run token and keeps its own start time; the finish is
   rejected if the browser's time differs from the Worker's clock by more than 4 s, is under the minimum, uses the
   wrong boss list, or the token was already used. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
