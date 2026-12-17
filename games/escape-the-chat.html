@@ -119,7 +119,15 @@ const CFG = {
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
   // Nispy, The Chef: boss 3. Still a preview: reached from the boss select console, not part of a full run and not
   // timed (add him to run.bosses and ETC_BOSSES when he's done). Walks around between his two breakpoints.
-  nispy: { hp: 1600, x: 480, y: 250, scale: .8, walkSpeed: 60, walkTime: [1.4, 2.4],
+  // Starts by the range (top right). Between breakpoints he walks for walkTime seconds, then dashes at you.
+  nispy: { hp: 1600, x: 806, y: 178, scale: .8, walkSpeed: 60, walkTime: [1.4, 2.4],
+    // fight start: grabs hot grease off the range and flings it; each blob lands as a puddle that stays for the fight.
+    // Standing in one hurts (half a heart, then the usual hit cooldown). minDist keeps puddles off your spot when he throws.
+    grease: { windup: .9, blobs: 7, flight: .75, r: 40, damage: 1, minDist: 110, after: .6 },
+    // get close and he spins with the knife: a short windup, then everything within radius is sliced
+    twirl: { range: 72, windup: .2, time: .4, radius: 82, damage: 1, cool: 1.4 },
+    // dash: a moment to line up, a fast dash at you (up to dist), then a slice in front of him
+    dash: { aim: .55, speed: 720, dist: 320, reach: 78, arc: 1.3, damage: 1, after: .5 },
     jump: { time: .9, height: 240 },   // leap to the middle of the room
     // at 66%: a knife in each hand, he throws them one after another in a line that sweeps a full 360°, starting a bit
     // behind you (lead, radians), so you have to run a lap around him. turn = seconds for the full circle.
@@ -1697,7 +1705,8 @@ const OPTS = {
 // boss drops: each boss drops one wearable the first time you beat it; until then its wardrobe slot shows as locked
 const LOOT = {
   tidebreaker: { k: 'hat', id: 'snorkel', name: 'Goggles & snorkel' },
-  vibe: { k: 'pants', id: 'panties', name: 'Girls underwear' }
+  vibe: { k: 'pants', id: 'panties', name: 'Girls underwear' },
+  nispy: { k: 'shirt', id: 'chefjacket', name: "Chef's jacket" }
 };
 for (const l of Object.values(LOOT)) OPTS[l.k].push([l.id, l.name]);
 const unlocked = new Set();
@@ -1763,6 +1772,7 @@ function drawHuman(c, face, step, recoil, o, t) {
     c.fillStyle = '#d9d4c6'; c.fillRect(-7, -1.6, 14, 1.6);
     if (!back) { c.fillStyle = '#d9d4c6'; c.beginPath(); c.arc(0, -11, 2.6, 0, Math.PI); c.fill(); }
   } else if (!back) { c.fillStyle = SKD; c.fillRect(-.6, -4, 1.2, 1.2); c.fillRect(-4.5, -8, 2.4, .9); c.fillRect(2.1, -8, 2.4, .9); }
+  if (o.shirt === 'chefjacket') drawChefJacket(c, back);
   // head
   c.fillStyle = SK; c.beginPath(); c.arc(0, -17, 7, 0, TAU); c.fill();
   c.fillStyle = HAIR;
@@ -1776,6 +1786,19 @@ function drawHuman(c, face, step, recoil, o, t) {
   if (o.hat === 'snorkel') drawSnorkel(c, face, back);
   if (!back) gun();
   if (o.hat === 'tall') drawTallHat(c, t);
+}
+// Nispy's drop: charcoal chef's jacket, short sleeves, mandarin collar, cross-over front, hangs a little past the waist
+function drawChefJacket(c, back) {
+  c.fillStyle = '#3d4047'; c.fillRect(-7.4, -11.2, 14.8, 13.4);                                   // body
+  c.fillRect(-10.6, -10.4, 4.4, 5); c.fillRect(6.2, -10.4, 4.4, 5);                                // short sleeves
+  c.fillStyle = '#52555d'; c.fillRect(-7.4, -11.2, 14.8, 1.2); c.fillRect(-10.6, -10.4, 4.4, 1);  // light along the shoulders
+  c.fillStyle = '#26282d'; c.fillRect(-10.6, -6, 4.4, .8); c.fillRect(6.2, -6, 4.4, .8); c.fillRect(-7.4, 1.4, 14.8, .8);   // hems
+  if (!back) {
+    c.fillStyle = '#26282d'; c.fillRect(-3.6, -12.2, 7.2, 1.8);                                    // collar
+    c.fillStyle = '#0d0d10'; poly(c, [-1.2, -12.2, 1.2, -12.2, 0, -10.6]);                          // black undershirt at the throat
+    c.strokeStyle = '#1c2026'; c.lineWidth = .8; c.beginPath(); c.moveTo(-2, -10.4); c.lineTo(2.2, -7.6); c.lineTo(2.2, 1.4); c.stroke();   // cross-over seam
+    c.fillStyle = '#6a6e76'; for (const y of [-6, -3, 0]) c.fillRect(3.2, y, .8, .8);              // stitching
+  } else { c.fillStyle = '#26282d'; c.fillRect(-3.6, -12.2, 7.2, 1.4); }
 }
 // swimming goggles on the eyes and a snorkel up the side of the head
 function drawSnorkel(c, face, back) {
@@ -2274,19 +2297,21 @@ const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
 
 // Nispy, The Chef. Walks around his kitchen; at 66% he leaps to the middle and sweeps a line of knives through a full
 // circle (spin); at 33% he leaps back to the middle for the blade flurry (rings of knives, each shifted half a gap).
-const NC = CFG.nispy, NJ = NC.jump, NS = NC.spin, NF = NC.flurry, NISPY_BOX = { top: 182, hw: 22 };
+const NC = CFG.nispy, NJ = NC.jump, NS = NC.spin, NF = NC.flurry, NG = NC.grease, NT = NC.twirl, ND = NC.dash, NISPY_BOX = { top: 182, hw: 22 };
 const NISPY_MID = { x: A.w / 2, y: A.h / 2 + 30 };
+const grease = [], blobs = [];   // grease puddles on the floor, grease blobs in the air
 const nispy = {
   x: NC.x, y: NC.y, scale: NC.scale, maxHp: NC.hp, hp: NC.hp, hitT: 0, down: 0, z: 0, dir: 1,
-  state: 'walk', st: 0, walkT: 1.5, dest: null, p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0,
+  state: 'grease', st: 0, walkT: 1.5, dest: null, p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0,
+  cool: 0, thrown: false, tgt: null, slashed: false, fx: null,
   get airborne() { return this.z > 30; },
   get cx() { return this.x; }, get cy() { return this.y - this.z - 80 * this.scale; }, get r() { return 30 * this.scale; },
   get throwY() { return this.y - 40 * this.scale; },   // knives leave from his waist
   hitTest(b) { return boxHit(b, this.x, this.y - this.z - NISPY_BOX.top * this.scale, this.y - this.z, NISPY_BOX.hw * this.scale); },
   reset() {
-    Object.assign(this, { x: NC.x, y: NC.y, hp: this.maxHp, hitT: 0, down: 0, z: 0, dir: 1, state: 'walk', st: 0, walkT: 1.5, dest: null,
-      p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0 });
-    shots.length = 0;
+    Object.assign(this, { x: NC.x, y: NC.y, hp: this.maxHp, hitT: 0, down: 0, z: 0, dir: -1, state: 'grease', st: 0, walkT: 1.5, dest: null,
+      p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0, cool: 0, thrown: false, tgt: null, slashed: false, fx: null });
+    shots.length = grease.length = blobs.length = 0;
   },
   hit(b) {
     if (this.down || this.z > 30) return false;
@@ -2295,7 +2320,7 @@ const nispy = {
     if (this.hp === 0) this.die();
     return true;
   },
-  die() { this.down = .001; this.z = 0; shots.length = 0; this.state = 'dead'; bossDefeated('nispy'); },
+  die() { this.down = .001; this.z = 0; shots.length = blobs.length = 0; this.fx = null; this.state = 'dead'; bossDefeated('nispy'); },
   kill() { if (!this.down) { this.hp = 0; this.die(); } },
   set(state) { this.state = state; this.st = 0; },
   spot() {
@@ -2306,17 +2331,82 @@ const nispy = {
   walkOn() { const [a, b] = NC.walkTime; this.walkT = a + Math.random() * (b - a); this.dest = null; this.set('walk'); },
   leap(next) { this.from = { x: this.x, y: this.y }; this.next = next; shots.length = 0; this.set('jump'); },
   toPlayer() { return Math.atan2(player.y - 12 - this.throwY, player.x - this.x); },
+  // a random floor spot for a grease puddle: not in a counter, not right on the player
+  greaseSpot() {
+    let p;
+    for (let i = 0; i < 40; i++) {
+      p = { x: W + 60 + Math.random() * (A.w - 2 * W - 120), y: W + 110 + Math.random() * (A.h - 2 * W - 150) };
+      if (Math.hypot(p.x - player.x, p.y - player.y) > NG.minDist && !grease.concat(blobs.map(b => b.to)).some(g => Math.hypot(g.x - p.x, g.y - p.y) < NG.r * 1.6)) break;
+    }
+    return p;
+  },
+  // half a heart while you stand in hot grease
+  updateHazards(dt) {
+    for (let i = blobs.length - 1; i >= 0; i--) {
+      const b = blobs[i]; b.t += dt;
+      if (b.t >= NG.flight) { grease.push({ x: b.to.x, y: b.to.y, r: NG.r, t: 0, seed: Math.random() * 9 }); blobs.splice(i, 1); shake = Math.max(shake, .05); }
+    }
+    for (const g of grease) g.t += dt;
+    if (!player.dead && grease.some(g => ((player.x - g.x) / g.r) ** 2 + ((player.y - g.y) / (g.r * .55)) ** 2 < 1)) player.hurt(NG.damage);
+  },
   throwKnife(a, speed, dmg) {
     const side = (this.hand = -this.hand) * 9;   // alternate hands: a little to one side, then the other
     const x = this.x - Math.sin(a) * side, y = this.throwY + Math.cos(a) * side * .5;
     shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, dmg, kind: 'chefknife', r: 8 });
   },
   update(dt) {
-    this.hitT -= dt;
+    this.hitT -= dt; this.cool -= dt;
+    if (this.fx && (this.fx.t -= dt) <= 0) this.fx = null;
     if (this.down) { this.down += dt; return; }
+    this.updateHazards(dt);
     this.st += dt; const st = this.st;
     switch (this.state) {
+      case 'grease': {   // at the range: scoops up hot grease, flings it across the room
+        this.dir = -1;
+        if (st >= NG.windup && !this.thrown) {
+          this.thrown = true;
+          const from = { x: this.x - 20, y: this.y - 120 * this.scale };
+          for (let i = 0; i < NG.blobs; i++) blobs.push({ from, to: this.greaseSpot(), t: -i * .06 });
+        }
+        if (st >= NG.windup + NG.flight + NG.after) this.walkOn();
+        break;
+      }
+      case 'twirl': {   // close range: quick knife spin, slices everything around him once
+        if (st >= NT.windup && !this.slashed) {
+          this.slashed = true; this.fx = { kind: 'ring', t: .25 };
+          if (Math.hypot(player.x - this.x, player.y - this.y) < NT.radius + player.r * .5) player.hurt(NT.damage);
+        }
+        if (st >= NT.windup + NT.time) { this.cool = NT.cool; this.walkOn(); }
+        break;
+      }
+      case 'dashAim':   // squares up to you for a moment
+        this.dir = player.x < this.x ? -1 : 1;
+        if (st >= ND.aim) {
+          const a = Math.atan2(player.y - this.y, player.x - this.x);
+          this.from = { x: this.x, y: this.y }; this.a = a; this.set('dash');
+        }
+        break;
+      case 'dash': {
+        const step = ND.speed * dt, nx = this.x + Math.cos(this.a) * step, ny = this.y + Math.sin(this.a) * step;
+        const near = Math.hypot(player.x - this.x, player.y - this.y) < ND.reach * .7;
+        const out = nx < W + 40 || nx > A.w - W - 40 || ny < W + 70 || ny > A.h - W - 20 || pathBlocked(this.x, this.y, nx, ny, 18);
+        if (!out) { this.x = nx; this.y = ny; }
+        if (near || out || Math.hypot(this.x - this.from.x, this.y - this.from.y) >= ND.dist) { this.slashed = false; this.set('slice'); }
+        break;
+      }
+      case 'slice': {   // the slash in front of him, at the end of the dash
+        if (!this.slashed) {
+          this.slashed = true; this.fx = { kind: 'arc', t: .25, a: this.a };
+          const dx = player.x - this.x, dy = player.y - 12 - (this.y - 20), d = Math.hypot(dx, dy);
+          let da = Math.atan2(dy, dx) - this.a; da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (d < ND.reach + player.r && Math.abs(da) < ND.arc) player.hurt(ND.damage);
+        }
+        if (st >= ND.after) { this.cool = .6; this.walkOn(); }
+        break;
+      }
       case 'walk': {
+        if (this.cool <= 0 && Math.hypot(player.x - this.x, player.y - this.y) < NT.range + player.r) { this.slashed = false; this.set('twirl'); break; }
+        if ((this.walkT -= dt) <= 0) { this.set('dashAim'); break; }
         if (!this.p1 && this.hp <= this.maxHp * NS.at) { this.p1 = true; this.leap('spin'); break; }
         if (!this.p2 && this.hp <= this.maxHp * NF.at) { this.p2 = true; this.leap('flurryAim'); break; }
         if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
@@ -2361,8 +2451,29 @@ const nispy = {
       if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
     }
   },
-  // telegraph on the floor: the ring before the blade flurry (the spin has no warning)
+  // on the floor: grease puddles (and blobs flying in), the ring before the blade flurry (the spin has no warning)
   drawMarker() {
+    for (const g of grease) {
+      const k = easeOut(clamp(g.t / .2)), r = g.r * k;
+      ctx.fillStyle = '#5a3a0ccc'; ctx.beginPath(); ctx.ellipse(g.x, g.y, r, r * .55, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#c98a1e99'; ctx.beginPath(); ctx.ellipse(g.x - 3, g.y - 2, r * .78, r * .4, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffe08a88'; ctx.beginPath(); ctx.ellipse(g.x - r * .35, g.y - r * .18, r * .22, r * .08, -.2, 0, TAU); ctx.fill();
+      for (let i = 0; i < 3; i++) {   // little sizzling bubbles
+        const q = (now * 1.3 + i / 3 + g.seed) % 1, bx = g.x + Math.cos(g.seed + i * 2.1) * r * .5, by = g.y + Math.sin(g.seed + i * 2.1) * r * .25;
+        ctx.strokeStyle = `rgba(255,230,160,${.6 * (1 - q)})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(bx, by, 1.5 + q * 3, 0, TAU); ctx.stroke();
+      }
+    }
+    for (const b of blobs) {
+      if (b.t < 0) continue;
+      const k = b.t / NG.flight, x = b.from.x + (b.to.x - b.from.x) * k, gy = b.from.y + 60 + (b.to.y - b.from.y - 60) * k, y = gy - Math.sin(Math.PI * k) * 160;
+      ctx.fillStyle = '#0005'; ctx.beginPath(); ctx.ellipse(b.to.x, b.to.y, 8 * k + 2, 3 * k + 1, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e8a23a'; ctx.beginPath(); ctx.ellipse(x, y, 7, 6, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff1b8'; ctx.beginPath(); ctx.arc(x - 2, y - 2, 2, 0, TAU); ctx.fill();
+    }
+    if (this.state === 'twirl' && this.st < NT.windup) {   // a flash on the floor right before the spin
+      ctx.strokeStyle = `rgba(255,255,255,${.5 * this.st / NT.windup})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y, NT.radius, NT.radius * .55, 0, 0, TAU); ctx.stroke();
+    }
     if (this.state === 'flurryAim') {
       const k = clamp(this.st / NF.aim);
       ctx.strokeStyle = `rgba(255,138,42,${.6 * (1 - k)})`; ctx.lineWidth = 4;
@@ -2372,20 +2483,43 @@ const nispy = {
   pose() {
     if (this.state === 'spin' || this.state === 'flurry') return this.hand > 0 ? 'dualA' : 'dualB';
     if (this.state === 'flurryAim') return 'dualA';
-    if (this.state === 'jump') return 'raise';
+    if (this.state === 'jump' || this.state === 'dashAim') return 'raise';
+    if (this.state === 'grease') return this.st < NG.windup ? 'cross' : 'point';
+    if (this.state === 'dash' || this.state === 'slice') return 'point';
     return 'low';
   },
   draw() {
     const { x, y, z, scale: s } = this, fade = this.down ? clamp(1 - this.down / 1.5) : 1;
     if (fade <= .01) return;
+    if (this.state === 'dash') {   // speed streaks behind him
+      ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 3;
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(x - Math.cos(this.a) * 20, y - 40 + i * 24); ctx.lineTo(x - Math.cos(this.a) * 90, y - 40 + i * 24 - Math.sin(this.a) * 70); ctx.stroke(); }
+    }
     ctx.save(); ctx.globalAlpha = fade;
     const sh = 1 - Math.min(z, 600) / 600 * .7;
     ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s * sh, 10 * s * sh, 0, 0, TAU); ctx.fill();
     ctx.translate(x, y - z);
     // spinning: he turns with the line of knives (front view faces down the screen)
-    const spin = this.state === 'spin' ? (this.a - Math.PI / 2) / TAU : 0;
+    const spin = this.state === 'spin' ? (this.a - Math.PI / 2) / TAU
+      : this.state === 'twirl' && this.st >= NT.windup ? clamp((this.st - NT.windup) / NT.time) * 2 : 0;
+    if (this.state === 'dash' || this.state === 'slice') this.dir = Math.cos(this.a) < 0 ? 1 : -1;   // 'point' reaches out to his right, so mirror it toward the dash
     if (!spin) ctx.scale(this.dir, 1);
     drawNispy(ctx, 0, 0, s, now, this.hitT, spin, this.pose());
+    ctx.restore();
+  },
+  drawFx() {
+    const f = this.fx; if (!f) return;
+    const k = f.t / .25;
+    ctx.save(); ctx.lineCap = 'round';
+    if (f.kind === 'ring') {   // the spin: a white ring around him
+      for (const [col, w] of [[`rgba(255,138,42,${k * .6})`, 12], [`rgba(255,255,255,${k})`, 4]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.ellipse(this.x, this.y - 20, NT.radius, NT.radius * .6, 0, 0, TAU); ctx.stroke();
+      }
+    } else {                   // the dash slice: a crescent in front of him
+      for (const [col, w] of [[`rgba(255,138,42,${k * .6})`, 14], [`rgba(255,255,255,${k})`, 5]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.ellipse(this.x, this.y - 20, ND.reach, ND.reach * .7, 0, f.a - ND.arc, f.a + ND.arc); ctx.stroke();
+      }
+    }
     ctx.restore();
   },
   drawHud() {
@@ -2482,6 +2616,8 @@ function drawLoot(c, id, x, y) {
     c.fillStyle = '#1d2a3a'; c.fillRect(-9, -2, 18, 2); c.beginPath(); c.roundRect(-6, -4, 12, 6, 2); c.fill();
     c.fillStyle = '#7fd6ff'; c.fillRect(-5, -3, 4.2, 4); c.fillRect(.8, -3, 4.2, 4);
     c.strokeStyle = '#ff8a2a'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(7, 5); c.quadraticCurveTo(10, 5, 10, 1); c.lineTo(10, -9); c.stroke();
+  } else if (id === 'chefjacket') {   // Nispy's jacket, laid out flat
+    c.save(); c.translate(0, 10); c.scale(.8, .8); drawChefJacket(c, false); c.restore();
   } else {
     c.fillStyle = '#ff8fc4'; poly(c, [-8, -4, 8, -4, 8, 0, 2.5, 5, -2.5, 5, -8, 0]);
     c.fillStyle = '#ffd1e6'; c.fillRect(-8, -4, 16, 1.6);
@@ -2509,7 +2645,7 @@ function endIntro() { if (!trans) go(() => enterBoss(introBoss, 'full')); }
 // ---------- Scenes ----------
 let scene = 'lobby', trans = null;
 function go(fn) { if (!trans) trans = { t: 0, fn, done: false }; }
-function clearFx() { itemShow = null; bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = 0; shake = 0; }
+function clearFx() { itemShow = null; bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = grease.length = blobs.length = 0; shake = 0; }
 function enterLobby() {
   // a finished run: ask for a name to put it on the leaderboard
   if (run && run.end) { doneRun = run; run = null; setTimeout(() => setMenu('submit')); }
