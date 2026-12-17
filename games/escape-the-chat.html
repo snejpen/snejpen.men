@@ -104,7 +104,14 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker'], version: 2, names: { tidebreaker: 'The Tidebreaker' } }
+  run: { bosses: ['tidebreaker', 'vibe'], version: 2, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
+  // Graycen phase 1, The Vibe Assassin: struts around, then alternates a spinning note burst and a dash combo
+  vibe: {
+    hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, strut: [1.8, 2.8], enrage: .5, shotDamage: 1, fingerGun: .9,
+    burst: { windup: .5, rings: 3, gap: .32, notes: 14, enragedNotes: 18, speed: 210 },   // rings of music notes with even gaps
+    dash: { aim: .75, speed: 950, count: 3, pause: .3, overshoot: 120, damage: 2 }          // red line telegraph, then a fast dash
+  },
+  drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
 const cv = document.getElementById('c'), out = cv.getContext('2d');
@@ -138,6 +145,9 @@ addEventListener('keydown', e => {
   if (paused) return;
   // R: back to the starter room (ends the current run)
   if (e.code === 'KeyR' && scene !== 'lobby' && !trans) { e.preventDefault(); dropRun(); go(enterLobby); }
+  else if (e.code === 'KeyR' && scene === 'lobby' && run && !run.end) { dropRun(); player.hp = CFG.player.maxHp; pops.push({ x: player.x, y: player.y - 30, t: 1, txt: 'Run reset', col: '#ffc94a' }); }
+  // 9: test key, instantly kills the boss in this room. The run can't be uploaded after that.
+  if (e.code === 'Digit9' && scene === 'boss' && !trans && !B.down) { voidRun('The 9 test key was used, so this run can\'t be uploaded.'); B.kill(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys.delete(MAP[e.code]); });
 addEventListener('blur', () => {
@@ -448,6 +458,13 @@ const ROOMS = {
   lobby: makeRoom({ seed: 7, grout: '#2a2028', tiles: ['#2e2530', '#332a35', '#2b2230', '#30272f'], wall: '#4a3540', brick: '#5e4450', light: '#ffc94a', torches: corners.filter(p => p[0] < A.w / 2) }),
   tide: makeRoom({
     seed: 3, grout: '#102026', tiles: ['#1b2d33', '#1f333a', '#183037', '#1d3036'], wall: '#2f4148', brick: '#3e5860', light: '#5ff0ff', torches: corners,
+  }),
+  vibe: makeRoom({
+    seed: 11, grout: '#150c1c', tiles: ['#22142c', '#26162f', '#1f1229', '#2a1833'], wall: '#3a2348', brick: '#4d2e5e', light: '#ff5fd2', torches: corners,
+    extra: (f) => {   // a lit dance floor in the middle
+      const cols = ['#ff5fd2', '#b07bff', '#5ff0ff'];
+      for (let y = 4; y < 9; y++) for (let x = 6; x < 14; x++) { f.fillStyle = cols[(x + y) % 3] + ((x + y) % 2 ? '22' : '38'); f.fillRect(x * 48 + 1, y * 48 + 1, 46, 46); }
+    }
   })
 };
 
@@ -542,9 +559,11 @@ const gomel = {
     this.hp = Math.max(0, this.hp - b.dmg); this.hits++; this.hitT = .07;
     this.log.push({ t: now, d: b.dmg });
     pops.push({ x: this.cx + (Math.random() - .5) * 40, y: this.cy - 70, t: .6, txt: b.dmg });
-    if (this.hp === 0) { this.down = .001; waves.length = 0; this.z = 0; killBoss('tidebreaker'); }
+    if (this.hp === 0) this.die();
     return true;
   },
+  die() { this.down = .001; waves.length = 0; this.z = 0; bossDefeated('tidebreaker'); },
+  kill() { if (!this.down) { this.hp = 0; this.die(); } },
   set(state) { this.state = state; this.st = 0; },
   slam() {
     shake = .35;
@@ -571,7 +590,7 @@ const gomel = {
   },
   update(dt) {
     this.hitT -= dt; this.log = this.log.filter(l => now - l.t < 1);
-    if (this.down) { this.down += dt; if (this.down > 3) go(enterLobby); return; }
+    if (this.down) { this.down += dt; return; }
     // half health: enrage as soon as he's on the ground
     if (!this.enraged && this.hp <= this.maxHp * EN.at && ['wander', 'crouch', 'land'].includes(this.state)) {
       this.enraged = true; this.z = 0; waves.length = 0; this.set('curl'); shake = .3;
@@ -700,13 +719,279 @@ const gomel = {
     ctx.fillStyle = '#1f6b78'; ctx.fillRect(bx, by, bw, 10);
     ctx.fillStyle = this.enraged ? '#ff6b4a' : '#5ff0ff'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
     ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * EN.at - 1, by, 2, 10);   // enrage mark
-    const banner = this.down ? ['THE TIDE BREAKS', '#ffc94a'] : player.dead ? ['SWEPT AWAY', '#ff6b5a'] : null;
+    const banner = this.down && this.down < 2.5 ? ['THE TIDE BREAKS', '#ffc94a'] : player.dead ? ['SWEPT AWAY', '#ff6b5a'] : null;
     if (banner) {
       ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
       txt(banner[0], A.w / 2, A.h / 2 + 15, { font: '700 44px Silkscreen, monospace', fill: banner[1] });
     }
   }
 };
+
+// ---------- Graycen phase 1, The Vibe Assassin ----------
+// Sprite: front view, feet at origin, ~195 units tall, same painted style as Gomel.
+// White suit, black shirt and bow tie, big shield sunglasses, curly brown hair, patterned sneakers.
+// spin: 0..1 turns him around (pirouette); flash: hit flash.
+function drawGraycen(c, x, y, s, t, flash = 0, spin = 0) {
+  const sx = Math.cos(spin * TAU), back = sx < 0, F = flash > 0;
+  c.save(); c.translate(x, y); c.scale(s * Math.max(.12, Math.abs(sx)) * (back ? -1 : 1), s);
+  c.lineJoin = c.lineCap = 'round';
+  const sway = Math.sin(t * 3) * 1.5, bob = Math.abs(Math.sin(t * 3)) * 1.5;
+  const suit = (x0, x1) => {
+    if (F) return '#ffffff';
+    const g = c.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, '#c9c1b4'); g.addColorStop(.45, '#f3eee5'); g.addColorStop(1, '#fffdf8'); return g;
+  };
+  const skin = (x0, x1) => {
+    if (F) return '#ffe2d0';
+    const g = c.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, '#c98a6c'); g.addColorStop(.55, '#eab196'); g.addColorStop(1, '#ffd7bf'); return g;
+  };
+  const shape = (fill, path, rim = true) => {
+    path(); c.fillStyle = fill; c.fill();
+    if (rim && !F) { c.save(); path(); c.clip(); c.translate(-3, 3); path(); c.strokeStyle = '#ffffff66'; c.lineWidth = 3; c.stroke(); c.restore(); }
+  };
+  const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.stroke(); };
+
+  // sneakers: cream with a black monogram-ish pattern and a white sole
+  for (const d of [-1, 1]) {
+    const fx = d * 12;
+    shape(F ? '#fff' : '#efe6d3', () => { c.beginPath(); c.moveTo(fx - 10, -2); c.quadraticCurveTo(fx - 11, -12, fx - 4, -13); c.lineTo(fx + 6, -12); c.quadraticCurveTo(fx + d * 14, -9, fx + d * 13, -2); c.closePath(); }, false);
+    if (!F) {
+      c.fillStyle = '#2a2420';
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) c.fillRect(fx - 8 + i * 3.6 + j * 1.8, -10 + j * 3.5, 2, 1.6);
+      c.fillStyle = '#fbf8f2'; c.fillRect(fx - 11, -3, 23, 3);
+    }
+  }
+  // trousers: long and slim, slight crease
+  for (const d of [-1, 1]) {
+    shape(suit(d * 4, d * 22), () => {
+      c.beginPath(); c.moveTo(d * 2, -96); c.lineTo(d * 20, -96);
+      c.quadraticCurveTo(d * 20, -50, d * 18, -12); c.lineTo(d * 5, -12); c.quadraticCurveTo(d * 4, -50, d * 2, -96); c.closePath();
+    });
+    line(F ? '#ddd' : '#d6cfc3', 1.2, [d * 11, -90, d * 11.5, -50, d * 11, -14]);
+  }
+  // jacket body
+  const jt = -152 + bob;
+  const jacket = () => {
+    c.beginPath(); c.moveTo(-14, jt); c.quadraticCurveTo(-30, jt + 1, -33, jt + 10);
+    c.quadraticCurveTo(-30, jt + 40, -27, jt + 66); c.lineTo(-25, jt + 74); c.quadraticCurveTo(0, jt + 80, 25, jt + 74);
+    c.lineTo(27, jt + 66); c.quadraticCurveTo(30, jt + 40, 33, jt + 10); c.quadraticCurveTo(30, jt + 1, 14, jt); c.closePath();
+  };
+  shape(suit(-34, 34), jacket);
+  if (!back) {
+    // black shirt in the V, lapels, bow tie
+    c.fillStyle = F ? '#666' : '#141217';
+    c.beginPath(); c.moveTo(-11, jt + 1); c.lineTo(11, jt + 1); c.lineTo(0, jt + 44); c.closePath(); c.fill();
+    c.fillStyle = F ? '#fff' : '#e6dfd3';
+    for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * 11, jt + 1); c.lineTo(d * 17, jt + 14); c.lineTo(d * 9, jt + 18); c.lineTo(d * 1, jt + 44); c.lineTo(d * 3, jt + 32); c.closePath(); c.fill(); }
+    c.fillStyle = F ? '#555' : '#0b0a0d';
+    c.beginPath(); c.moveTo(0, jt + 6); c.lineTo(-9, jt + 1); c.lineTo(-9, jt + 11); c.closePath(); c.moveTo(0, jt + 6); c.lineTo(9, jt + 1); c.lineTo(9, jt + 11); c.closePath(); c.fill();
+    c.beginPath(); c.arc(0, jt + 6, 2.4, 0, TAU); c.fill();
+    // button and pocket flaps
+    c.fillStyle = F ? '#eee' : '#cfc6b8'; c.beginPath(); c.arc(1, jt + 52, 2, 0, TAU); c.fill();
+    line(F ? '#ddd' : '#cbc3b6', 1.4, [-24, jt + 58, -16, jt + 59, -9, jt + 58]); line(F ? '#ddd' : '#cbc3b6', 1.4, [9, jt + 58, 16, jt + 59, 24, jt + 58]);
+    line(F ? '#ddd' : '#cbc3b6', 1.2, [12, jt + 24, 18, jt + 25, 24, jt + 24]);
+  } else {
+    line(F ? '#ddd' : '#cfc7ba', 1.4, [0, jt + 8, .5, jt + 40, 0, jt + 76]);   // back seam
+  }
+  // arms: sleeves come down and the hands clasp in front
+  for (const d of [-1, 1]) {
+    shape(suit(d * 20, d * 40), () => {
+      c.beginPath(); c.moveTo(d * 24, jt + 2); c.quadraticCurveTo(d * 40, jt + 6, d * 37, jt + 34);
+      c.quadraticCurveTo(d * 33, jt + 58, d * 10, jt + 66 + sway * d * .3); c.lineTo(d * 7, jt + 57);
+      c.quadraticCurveTo(d * 24, jt + 50, d * 25, jt + 30); c.closePath();
+    });
+    c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.ellipse(d * 9, jt + 62, 4, 6, d * .6, 0, TAU); c.fill();   // cuff
+  }
+  if (!back) {
+    c.fillStyle = skin(-8, 8);
+    c.beginPath(); c.ellipse(-3, jt + 66, 7, 5.5, .3, 0, TAU); c.ellipse(4, jt + 64, 7, 5, -.3, 0, TAU); c.fill();
+    if (!F) { c.fillStyle = '#f4f4f4'; c.fillRect(-12, jt + 58, 6, 3); c.fillStyle = '#e0453c'; c.fillRect(-10, jt + 58, 2, 3); }   // wristband
+  }
+  // neck and head
+  const hy = jt - 20;
+  c.fillStyle = skin(-6, 6); c.fillRect(-5, jt - 8, 10, 10);
+  const hair = (col, pts) => { c.fillStyle = col; c.beginPath(); pts.forEach(([a, b, r]) => { c.moveTo(a + r, b); c.arc(a, b, r, 0, TAU); }); c.fill(); };
+  const curls = [[-16, hy - 10, 8], [-9, hy - 17, 8], [0, hy - 19, 9], [9, hy - 17, 8], [16, hy - 10, 8], [-19, hy - 1, 6.5], [19, hy - 1, 6.5],
+    [-17, hy + 7, 5.5], [17, hy + 7, 5.5], [-5, hy - 12, 7], [6, hy - 12, 7]];
+  hair(F ? '#9a7a68' : '#3e2316', curls);
+  if (back) {
+    hair(F ? '#9a7a68' : '#3e2316', [[0, hy, 14], [-8, hy + 8, 7], [8, hy + 8, 7]]);
+  } else {
+    shape(skin(-13, 13), () => { c.beginPath(); c.ellipse(0, hy + 2, 12.5, 15, 0, 0, TAU); }, false);
+    // stubble along the jaw, mustache
+    if (!F) {
+      c.fillStyle = 'rgba(90,50,30,.35)'; c.beginPath(); c.ellipse(0, hy + 10, 11, 7.5, 0, 0, Math.PI); c.fill();
+      c.fillStyle = '#5a3420'; c.beginPath(); c.ellipse(-3.5, hy + 8, 4, 1.6, .15, 0, TAU); c.ellipse(3.5, hy + 8, 4, 1.6, -.15, 0, TAU); c.fill();
+      line('#7a4030', 1.3, [-3, hy + 11.5, 1, hy + 12.5, 4, hy + 11]);   // smirk
+    }
+    // big shield sunglasses with a gold bar
+    const sg = c.createLinearGradient(0, hy - 6, 0, hy + 3);
+    sg.addColorStop(0, '#15121f'); sg.addColorStop(1, F ? '#bbb' : '#6c5f9a');
+    c.fillStyle = sg; c.beginPath(); c.moveTo(-16, hy - 6); c.lineTo(16, hy - 6); c.lineTo(15, hy + 1); c.quadraticCurveTo(9, hy + 4, 2, hy + 1);
+    c.lineTo(0, hy); c.lineTo(-2, hy + 1); c.quadraticCurveTo(-9, hy + 4, -15, hy + 1); c.closePath(); c.fill();
+    c.fillStyle = '#d9b45a'; c.fillRect(-16, hy - 7, 32, 1.8);
+    const gl = (t * .6) % 3;
+    if (gl < .35 && !F) { c.save(); c.globalAlpha = .8; c.fillStyle = '#fff'; const gx = -14 + gl / .35 * 28; poly(c, [gx, hy - 5, gx + 3, hy - 5, gx - 1, hy + 1, gx - 4, hy + 1]); c.restore(); }
+    hair(F ? '#9a7a68' : '#4a2a1a', [[-9, hy - 13, 6], [0, hy - 14, 6.5], [9, hy - 13, 6], [-14, hy - 8, 4.5], [14, hy - 8, 4.5]]);
+  }
+  if (!F) hair('#7a4a2e', [[-6, hy - 21, 2.5], [5, hy - 22, 2.2], [-15, hy - 14, 2], [13, hy - 16, 2.2]]);   // curl highlights
+  c.restore();
+}
+
+const VB = CFG.vibe;
+const shots = [];   // Graycen's music notes
+const graycen = {
+  x: VB.x, y: VB.y, scale: VB.scale, maxHp: VB.hp, hp: VB.hp, state: 'strut', st: 0, strutT: 2, dest: null,
+  hitT: 0, down: 0, spin: 0, ringN: 0, ringOff: 0, dashN: 0, aim: null, ghosts: [], ghostT: 0, enraged: false, next: 'burst', shotT: 0, lean: 0,
+  airborne: false,
+  get cx() { return this.x; }, get cy() { return this.y - 80 * this.scale; }, get r() { return 30 * this.scale; },
+  reset() {
+    Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, state: 'strut', st: 0, strutT: 1.5, dest: null, down: 0, spin: 0, ringN: 0, dashN: 0,
+      aim: null, ghosts: [], enraged: false, next: 'burst', shotT: 1, lean: 0 });
+    shots.length = 0;
+  },
+  set(s) { this.state = s; this.st = 0; },
+  spot() {
+    const m = 110; return { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) };
+  },
+  hit(b) {
+    if (this.down) return false;
+    this.hp = Math.max(0, this.hp - b.dmg); this.hitT = .07;
+    pops.push({ x: this.cx + (Math.random() - .5) * 30, y: this.cy - 70, t: .6, txt: b.dmg });
+    if (this.hp === 0) this.die();
+    return true;
+  },
+  die() { this.down = .001; shots.length = 0; this.aim = null; bossDefeated('vibe'); },
+  kill() { if (!this.down) { this.hp = 0; this.die(); } },
+  // a ring of notes with even gaps; each ring is turned half a step so the gaps move
+  ring() {
+    const n = this.enraged ? VB.burst.enragedNotes : VB.burst.notes, sp = VB.burst.speed;
+    for (let i = 0; i < n; i++) {
+      const a = this.ringOff + i * TAU / n;
+      shots.push({ x: this.x, y: this.y - 60 * this.scale, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 7, k: i % 3, rot: a });
+    }
+    this.ringOff += Math.PI / n;
+  },
+  update(dt) {
+    this.hitT -= dt;
+    for (let i = this.ghosts.length - 1; i >= 0; i--) if ((this.ghosts[i].t -= dt) <= 0) this.ghosts.splice(i, 1);
+    if (this.down) { this.down += dt; return; }
+    if (!this.enraged && this.hp <= this.maxHp * VB.enrage) {
+      this.enraged = true; shake = .25;
+      pops.push({ x: this.x, y: this.y - 190, t: 1.2, txt: 'VIBE SHIFT!', col: '#ff5fd2' });
+    }
+    this.st += dt; const st = this.st, D = VB.dash;
+    switch (this.state) {
+      case 'strut': {
+        if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
+        const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
+        this.x += dx / d * VB.walkSpeed * dt; this.y += dy / d * VB.walkSpeed * dt; this.lean = clamp(dx / d, -1, 1) * .5;
+        this.spin = Math.max(0, this.spin - dt * 2) % 1;
+        // when enraged he also fires single "finger gun" notes at the player while strutting
+        if (this.enraged && (this.shotT -= dt) <= 0) {
+          this.shotT = VB.fingerGun;
+          const a = Math.atan2(player.y - (this.y - 50), player.x - this.x);
+          shots.push({ x: this.x, y: this.y - 50, vx: Math.cos(a) * VB.burst.speed * 1.3, vy: Math.sin(a) * VB.burst.speed * 1.3, r: 7, k: 2, rot: a });
+        }
+        if ((this.strutT -= dt) <= 0) { this.set(this.next === 'burst' ? 'windup' : 'aim'); this.dashN = 0; this.next = this.next === 'burst' ? 'dash' : 'burst'; }
+        break;
+      }
+      case 'windup':   // spins up
+        this.spin = (this.spin + dt * (2 + st * 6)) % 1;
+        if (st >= VB.burst.windup) { this.ringN = 0; this.ringOff = Math.random() * TAU; this.set('burst'); }
+        break;
+      case 'burst':
+        this.spin = (this.spin + dt * 5) % 1;
+        if (st >= this.ringN * VB.burst.gap) { this.ring(); this.ringN++; shake = Math.max(shake, .08); }
+        if (this.ringN >= VB.burst.rings) { this.strutT = VB.strut[0] + Math.random() * (VB.strut[1] - VB.strut[0]) * (this.enraged ? .6 : 1); this.set('strut'); }
+        break;
+      case 'aim': {   // red line to where he'll dash; follows the player, then locks for the last part
+        if (st < D.aim * .65 || !this.aim) {
+          const a = Math.atan2(player.y - this.y, player.x - this.x);
+          const len = Math.hypot(player.x - this.x, player.y - this.y) + D.overshoot;
+          const tx = clamp(this.x + Math.cos(a) * len, W + 40, A.w - W - 40), ty = clamp(this.y + Math.sin(a) * len, W + 70, A.h - W - 20);
+          this.aim = { x: tx, y: ty };
+        }
+        this.lean = clamp((this.aim.x - this.x) / 200, -1, 1) * .7;
+        if (st >= D.aim) { this.from = { x: this.x, y: this.y }; this.set('dash'); }
+        break;
+      }
+      case 'dash': {
+        const dx = this.aim.x - this.x, dy = this.aim.y - this.y, d = Math.hypot(dx, dy), step = D.speed * dt;
+        if ((this.ghostT -= dt) <= 0) { this.ghostT = .025; this.ghosts.push({ x: this.x, y: this.y, t: .25, lean: this.lean }); }
+        if (d <= step) { this.x = this.aim.x; this.y = this.aim.y; this.aim = null; this.dashN++; this.set(this.dashN < D.count ? 'pause' : 'strut'); this.strutT = VB.strut[0]; shake = Math.max(shake, .12); }
+        else { this.x += dx / d * step; this.y += dy / d * step; }
+        const px = player.x - this.x, py = player.y - (this.y - 40 * this.scale);
+        if (Math.hypot(px, py) < 26 + player.r && !player.dead) player.hurt(D.damage);
+        break;
+      }
+      case 'pause':
+        if (st >= D.pause) this.set('aim');
+        break;
+    }
+    if (this.state !== 'dash') {
+      const by = this.y - 30 * this.scale, dx = player.x - this.x, dy = player.y - by, d = Math.hypot(dx, dy), min = 22 * this.scale + player.r;
+      if (d < min && d > 0) { player.x = this.x + dx / d * min; player.y = by + dy / d * min; }
+    }
+  },
+  drawMarker() {
+    if (this.state !== 'aim' || !this.aim) return;
+    const k = clamp(this.st / VB.dash.aim), locked = this.st >= VB.dash.aim * .65;
+    ctx.save(); ctx.strokeStyle = locked ? '#ff3b6b' : `rgba(255,95,210,${.35 + k * .4})`; ctx.lineWidth = locked ? 4 : 2;
+    ctx.setLineDash([12, 10]); ctx.lineDashOffset = -now * 60;
+    ctx.beginPath(); ctx.moveTo(this.x, this.y - 20); ctx.lineTo(this.aim.x, this.aim.y - 20); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(this.aim.x, this.aim.y, 26 * (1.4 - k * .4), 12 * (1.4 - k * .4), 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  },
+  draw() {
+    const { x, y, scale: s } = this, fade = this.down ? clamp(1 - this.down / 1.5) : 1;
+    for (const g of this.ghosts) {
+      ctx.save(); ctx.globalAlpha = g.t / .25 * .35 * fade; ctx.translate(g.x, g.y); ctx.rotate(g.lean * .3);
+      drawGraycen(ctx, 0, 0, s, now, 1); ctx.restore();
+    }
+    ctx.save(); ctx.globalAlpha = fade;
+    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 10 * s, 0, 0, TAU); ctx.fill();
+    if (!this.down) {   // neon vibe rings at his feet
+      ctx.strokeStyle = this.enraged ? '#ff5fd2aa' : '#b07bffaa'; ctx.lineWidth = 2.5;
+      for (let i = 0; i < 2; i++) { const a = now * 2 + i * Math.PI; ctx.beginPath(); ctx.ellipse(x, y, (44 + i * 8) * s, (13 + i * 2) * s, 0, a, a + 1.8); ctx.stroke(); }
+    }
+    ctx.translate(x, y); ctx.rotate(this.state === 'dash' || this.state === 'aim' ? this.lean * .3 : this.lean * .08);
+    drawGraycen(ctx, 0, 0, s, now, this.hitT, this.spin);
+    ctx.restore();
+  },
+  drawHud() {
+    const bw = 560, bx = (A.w - bw) / 2, by = 54;
+    txt('GRAYCEN PHASE 1, THE VIBE ASSASSIN', A.w / 2, by - 8, { fill: '#ffd9f4' });
+    ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
+    ctx.fillStyle = '#4a1f5a'; ctx.fillRect(bx, by, bw, 10);
+    ctx.fillStyle = this.enraged ? '#ff5fd2' : '#b07bff'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * VB.enrage - 1, by, 2, 10);
+    const banner = this.down && this.down < 2.5 ? ['VIBE CHECKED', '#ffc94a'] : player.dead ? ['ASSASSINATED', '#ff6b5a'] : null;
+    if (banner) {
+      ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
+      txt(banner[0], A.w / 2, A.h / 2 + 15, { font: '700 44px Silkscreen, monospace', fill: banner[1] });
+    }
+  }
+};
+function updateShots(dt) {
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.x < W || s.x > A.w - W || s.y < W || s.y > A.h - W) { shots.splice(i, 1); continue; }
+    if (!player.dead && Math.hypot(player.x - s.x, player.y - 10 - s.y) < s.r + player.r * .7) { player.hurt(VB.shotDamage); shots.splice(i, 1); }
+  }
+}
+function drawShots() {
+  const cols = ['#ff5fd2', '#b07bff', '#ffc94a'];
+  for (const s of shots) {
+    ctx.save(); ctx.translate(s.x, s.y);
+    ctx.fillStyle = cols[s.k] + '44'; ctx.beginPath(); ctx.arc(0, 0, s.r + 5, 0, TAU); ctx.fill();
+    ctx.fillStyle = cols[s.k]; ctx.beginPath(); ctx.ellipse(-1, 2, s.r * .85, s.r * .65, -.4, 0, TAU); ctx.fill();
+    ctx.fillRect(s.r * .45, -s.r * 1.6, 2.5, s.r * 1.8);
+    ctx.beginPath(); ctx.moveTo(s.r * .45 + 2.5, -s.r * 1.6); ctx.quadraticCurveTo(s.r * 1.4, -s.r, s.r * 1.1, -s.r * .3); ctx.lineTo(s.r * .45 + 2.5, -s.r * .9); ctx.fill();
+    ctx.restore();
+  }
+}
 
 const waves = [], splash = [], ripples = [];
 let shake = 0;
@@ -1045,6 +1330,7 @@ function enterBossRun(id, mode) {
   run.cur = { id, t0: performance.now() };
 }
 function dropRun() { if (run && !run.end) run = null; }
+function voidRun(msg) { if (!run || run.end) return; run.test = true; run.failed = msg; run.chain = Promise.resolve(null); }
 function killBoss(id) {
   const r = run;
   if (!r || r.end || !r.cur || r.cur.id !== id) return;
@@ -1062,6 +1348,7 @@ function killBoss(id) {
     }, e => { r.failed = e.message; return null; });
   });
   if (final) r.finished = r.chain.then(token => {
+    if (r.test) token = null;
     if (!token) r.check = { state: 'err', msg: r.failed || "Couldn't reach the leaderboard when the run started, so this time can't be uploaded." };
     if (menu === 'submit' && doneRun === r && !r.sent) buildMenu('submit');
     return token;
@@ -1132,40 +1419,14 @@ function uploadTime() {
 function drawTimer() {
   const ms = (run.end || performance.now()) - run.t0;
   txt(fmtTime(ms), A.w - W - 16, W + 30, { font: '700 20px Silkscreen, monospace', align: 'right', fill: run.end ? '#ffc94a' : '#ffffff', glow: run.end ? '#ff9a2a' : null });
+  if (run.test) txt('TEST RUN', A.w - W - 16, W + 48, { font: '700 11px Silkscreen, monospace', align: 'right', fill: '#ff6b5a' });
 }
 
 // ---------- Lobby door + sign ----------
 let doorOpen = 0;
-function drawDoor() {
-  const x0 = A.w - W - 8, top = D.y - D.h / 2, w = W + 8;
-  const g = ctx.createLinearGradient(x0, 0, x0 - 140, 0);
-  g.addColorStop(0, `rgba(95,240,255,${.08 + doorOpen * .25})`); g.addColorStop(1, 'rgba(95,240,255,0)');
-  ctx.fillStyle = g; ctx.fillRect(x0 - 140, top - 10, 140, D.h + 20);
-  ctx.fillStyle = '#0b2f38'; ctx.fillRect(x0, top, w, D.h);
-  ctx.fillStyle = `rgba(143,246,255,${.3 + doorOpen * .5})`; ctx.fillRect(x0 + 4, top + 6, w - 8, D.h - 12);
-  // two wooden leaves sliding apart
-  const lh = D.h / 2 * (1 - doorOpen * .85);
-  for (const [yy, hh] of [[top, lh], [top + D.h - lh, lh]]) {
-    ctx.fillStyle = '#7a4a26'; ctx.fillRect(x0, yy, w, hh);
-    ctx.fillStyle = '#5a3418'; for (let i = 1; i < 4; i++) ctx.fillRect(x0 + i * w / 4, yy, 2, hh);
-    ctx.fillStyle = '#3a3a40'; if (hh > 12) { ctx.fillRect(x0, yy + 6, w, 4); ctx.fillRect(x0, yy + hh - 10, w, 4); }
-  }
-  ctx.fillStyle = '#ffc94a'; if (doorOpen < .5) ctx.fillRect(x0 + 3, D.y - 4, 4, 8);
-  // stone frame
-  ctx.fillStyle = '#6e5562'; ctx.fillRect(x0 - 6, top - 10, w + 6, 10); ctx.fillRect(x0 - 6, top + D.h, w + 6, 10);
-  ctx.fillStyle = '#82677a'; ctx.fillRect(x0 - 6, top - 10, w + 6, 3); ctx.fillRect(x0 - 6, top + D.h, w + 6, 3);
-  // floating label, only when the player is close
-  const a = clamp((doorOpen - .15) / .5);
-  if (a > 0) {
-    const ly = top - 22 + Math.sin(now * 3) * 4 + (1 - a) * 10, lx = A.w - W - 86;
-    ctx.globalAlpha = a * .75; ctx.fillStyle = '#04141c'; ctx.fillRect(lx - 82, ly - 17, 164, 24); ctx.globalAlpha = 1;
-    txt('The Tidebreaker', lx, ly, { font: '700 14px Silkscreen, monospace', fill: '#8ff6ff', glow: '#3ee8ff', a });
-  }
-}
-
 // ---------- Boss intro ----------
 let introT = 0;
-function drawIntro() {
+function drawTideIntro() {
   const t = introT;
   ctx.fillStyle = '#04141c'; ctx.fillRect(0, 0, A.w, A.h);
   const sky = ctx.createRadialGradient(A.w * .85, 40, 10, A.w * .85, 40, 520);
@@ -1204,18 +1465,156 @@ function drawIntro() {
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
   txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
 }
-function endIntro() { if (!trans) go(() => enterBoss('tidebreaker', 'full')); }
+// intro card for Graycen: night club, spotlights, disco sparkle
+function drawVibeIntro() {
+  const t = introT;
+  ctx.fillStyle = '#0d0612'; ctx.fillRect(0, 0, A.w, A.h);
+  const glow = ctx.createRadialGradient(330, 300, 20, 330, 300, 520);
+  glow.addColorStop(0, '#4a1f5a'); glow.addColorStop(1, '#0d061200');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, A.w, A.h);
+  // sweeping spotlights
+  for (let i = 0; i < 4; i++) {
+    const a = Math.sin(t * 1.3 + i * 1.7) * .5, x0 = 120 + i * 240;
+    ctx.save(); ctx.globalAlpha = .16; ctx.fillStyle = ['#ff5fd2', '#5ff0ff', '#b07bff', '#ffc94a'][i];
+    ctx.translate(x0, -20); ctx.rotate(a); poly(ctx, [-8, 0, 8, 0, 130, 700, -130, 700]); ctx.restore();
+  }
+  // dance floor
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 20; x++) {
+    const on = ((x + y + Math.floor(t * 4)) % 3) === 0;
+    ctx.fillStyle = on ? ['#ff5fd2', '#b07bff', '#5ff0ff'][(x + y) % 3] + '99' : '#1c0f24';
+    ctx.fillRect(x * 48 + 1, 528 + y * 24 + 1, 46, 22);
+  }
+  // disco ball sparkles
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 40; i++) {
+    const px = (i * 173.3 + t * 40) % A.w, py = (i * 97.1) % 480, tw = .5 + .5 * Math.sin(t * 6 + i);
+    ctx.globalAlpha = tw * .8; ctx.fillRect(px, py, 2 + (i % 2), 2 + (i % 2));
+  }
+  ctx.globalAlpha = 1;
+  const shake = t > 1.25 && t < 1.55 ? (1.55 - t) * 30 : 0;
+  ctx.save(); ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  // Graycen slides in from the left with a spin
+  const k = easeOut(clamp((t - .3) / .9));
+  drawGraycen(ctx, 330 - (1 - k) * 600, 585, 2.55, t * 1.3, 0, (1 - k) * 2);
+  const slide = easeOut(clamp((t - 1.1) / .35));
+  if (slide > 0) {
+    ctx.fillStyle = '#000b'; poly(ctx, [520 + (1 - slide) * 500, 330, A.w, 300, A.w, 460, 480 + (1 - slide) * 500, 480]);
+    ctx.fillStyle = '#ff5fd2'; poly(ctx, [520 + (1 - slide) * 500, 326, A.w, 296, A.w, 302, 520 + (1 - slide) * 500, 332]);
+    const big = { font: '700 70px Silkscreen, monospace', align: 'left' }, nx = 548 + (1 - slide) * 500;
+    txt('GRAYCEN', nx + 4, 404, { ...big, fill: '#1a0d05' });
+    txt('GRAYCEN', nx, 400, { ...big, fill: '#ffc94a' });
+    txt('PHASE 1', nx + 2, 432, { font: '700 16px Silkscreen, monospace', align: 'left', fill: '#ffffffaa' });
+    const sub = 'THE VIBE ASSASSIN', n = clamp((t - 1.7) * 16, 0, sub.length) | 0;
+    if (n) txt(sub.slice(0, n), 552, 462, { font: '700 24px Silkscreen, monospace', align: 'left', fill: '#ff9ae6', glow: '#ff5fd2' });
+  }
+  ctx.restore();
+  if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
+  txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
+}
+
+// ---------- Doors on the side walls (lobby exit, boss room exits) ----------
+// side: -1 = left wall, 1 = right wall; open 0..1; rgb = glow colour "r,g,b"
+function drawWallDoor(side, open, label, rgb = '95,240,255', labelCol = '#8ff6ff') {
+  const right = side > 0, w = W + 8, x0 = right ? A.w - w : 0, top = D.y - D.h / 2;
+  const gx = right ? x0 : x0 + w, g = ctx.createLinearGradient(gx, 0, gx - side * 140, 0);
+  g.addColorStop(0, `rgba(${rgb},${.08 + open * .25})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.fillRect(right ? x0 - 140 : x0 + w, top - 10, 140, D.h + 20);
+  ctx.fillStyle = '#0b2f38'; ctx.fillRect(x0, top, w, D.h);
+  ctx.fillStyle = `rgba(${rgb},${.3 + open * .5})`; ctx.fillRect(x0 + 4, top + 6, w - 8, D.h - 12);
+  const lh = D.h / 2 * (1 - open * .85);
+  for (const [yy, hh] of [[top, lh], [top + D.h - lh, lh]]) {
+    ctx.fillStyle = '#7a4a26'; ctx.fillRect(x0, yy, w, hh);
+    ctx.fillStyle = '#5a3418'; for (let i = 1; i < 4; i++) ctx.fillRect(x0 + i * w / 4, yy, 2, hh);
+    ctx.fillStyle = '#3a3a40'; if (hh > 12) { ctx.fillRect(x0, yy + 6, w, 4); ctx.fillRect(x0, yy + hh - 10, w, 4); }
+  }
+  ctx.fillStyle = '#ffc94a'; if (open < .5) ctx.fillRect(right ? x0 + 3 : x0 + w - 7, D.y - 4, 4, 8);
+  const fx = right ? x0 - 6 : x0;
+  ctx.fillStyle = '#6e5562'; ctx.fillRect(fx, top - 10, w + 6, 10); ctx.fillRect(fx, top + D.h, w + 6, 10);
+  ctx.fillStyle = '#82677a'; ctx.fillRect(fx, top - 10, w + 6, 3); ctx.fillRect(fx, top + D.h, w + 6, 3);
+  const a = clamp((open - .15) / .5);
+  if (a > 0 && label) {
+    const ly = top - 22 + Math.sin(now * 3) * 4 + (1 - a) * 10, lx = right ? A.w - W - 92 : W + 92;
+    ctx.globalAlpha = a * .75; ctx.fillStyle = '#04141c'; ctx.fillRect(lx - 88, ly - 17, 176, 24); ctx.globalAlpha = 1;
+    txt(label, lx, ly, { font: '700 14px Silkscreen, monospace', fill: labelCol, glow: labelCol, a });
+  }
+}
+const doorNear = side => clamp(1 - (Math.hypot(player.x - (side > 0 ? A.w - W : W), player.y - D.y) - 40) / 120);
+const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
+  (side > 0 ? player.x >= A.w - W - player.r - .5 : player.x <= W + player.r + .5);
+
+// ---------- Bosses ----------
+// Every boss: an entity (reset/update/draw/drawMarker/drawHud/hit/kill, cx/cy/r, y, airborne, down), a room, an intro.
+const BOSSES = {
+  tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
+  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['255,95,210', '#ff9ae6'] }
+};
+let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
+const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
+// the boss the lobby door leads to: the next one in an unfinished full run, otherwise the first
+const lobbyTarget = () => run && !run.end && run.mode === 'full' && run.kills.length ? CFG.run.bosses[run.kills.length] || CFG.run.bosses[0] : CFG.run.bosses[0];
+// the right-hand door after a kill only exists mid full run
+const rightExit = () => cleared && run && !run.end && run.mode === 'full' && nextBoss(bossId);
+
+// hearts that drop when a boss dies: each heals one heart
+const drops = [];
+function bossDefeated(id) {
+  killBoss(id);
+  cleared = .001;
+  for (let i = 0; i < CFG.drops.hearts; i++) {
+    const a = -Math.PI / 2 + (i - (CFG.drops.hearts - 1) / 2) * .9;
+    drops.push({ x: clamp(B.x + Math.cos(a) * 20, W + 30, A.w - W - 30), y: clamp(B.y + 10, W + 40, A.h - W - 30),
+      vx: Math.cos(a) * 90 + (i - 1) * 40, vy: 40 + Math.random() * 30, z: 0, vz: 320 + i * 30, t: 0 });
+  }
+}
+function updateDrops(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.t += dt;
+    if (d.z > 0 || d.vz > 0) {
+      d.x = clamp(d.x + d.vx * dt, W + 20, A.w - W - 20); d.y = clamp(d.y + d.vy * dt, W + 30, A.h - W - 20);
+      d.vz -= 900 * dt; d.z = Math.max(0, d.z + d.vz * dt); if (d.z === 0 && d.vz < 0) d.vz = 0;
+    }
+    if (d.t > .5 && !player.dead && Math.hypot(player.x - d.x, player.y - d.y) < player.r + 14) {
+      player.hp = Math.min(CFG.player.maxHp, player.hp + 2);
+      pops.push({ x: d.x, y: d.y - 20, t: .7, txt: '+1 ♥', col: '#ff6b7a' });
+      drops.splice(i, 1);
+    }
+  }
+}
+function drawDrops() {
+  const px = 3;
+  for (const d of drops) {
+    const bob = d.z > 0 ? d.z : Math.abs(Math.sin(now * 3 + d.x)) * 4, x0 = d.x - 10, y0 = d.y - 22 - bob;
+    ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 9, 3, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,80,100,.25)'; ctx.beginPath(); ctx.arc(d.x, y0 + 8, 16, 0, TAU); ctx.fill();
+    HEART.forEach((row, ry) => [...row].forEach((ch, rx) => {
+      if (ch !== 'X') return;
+      ctx.fillStyle = ry === 1 && rx === 1 ? '#ffb3b8' : '#ff3b4e'; ctx.fillRect(x0 + rx * px, y0 + ry * px, px, px);
+    }));
+  }
+}
+
+function drawIntro() { BOSSES[introBoss].intro(); }
+function endIntro() { if (!trans) go(() => enterBoss(introBoss, 'full')); }
 
 // ---------- Scenes ----------
 let scene = 'lobby', trans = null;
 function go(fn) { if (!trans) trans = { t: 0, fn, done: false }; }
-function clearFx() { bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = 0; shake = 0; }
+function clearFx() { bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = 0; shake = 0; }
 function enterLobby() {
   // a finished run: ask for a name to put it on the leaderboard
   if (run && run.end) { doneRun = run; run = null; setTimeout(() => setMenu('submit')); }
-  scene = 'lobby'; clearFx(); player.x = A.w - W - 70; player.y = D.y; player.face = { x: -1, y: 0 }; player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 0; doorOpen = 0; }
-function enterIntro() { scene = 'intro'; clearFx(); introT = 0; }
-function enterBoss(id = 'tidebreaker', mode = 'full') { scene = 'boss'; enterBossRun(id, mode); clearFx(); gomel.reset(); player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 }; }
+  scene = 'lobby'; clearFx(); player.x = A.w - W - 70; player.y = D.y; player.face = { x: -1, y: 0 }; player.dead = 0; player.inv = 0; doorOpen = 0;
+  // health carries over while a full run is still going (the heart drops heal you); otherwise you start full
+  if (!(run && !run.end)) player.hp = CFG.player.maxHp;
+}
+function enterIntro(id = lobbyTarget()) { introBoss = id; scene = 'intro'; clearFx(); introT = 0; }
+function enterBoss(id = 'tidebreaker', mode = 'full') {
+  const keepHp = run && !run.end && run.mode === 'full' && mode === 'full' && run.kills.length && !run.cur;
+  scene = 'boss'; bossId = id; B = BOSSES[id].ent; cleared = 0; exitL = exitR = 0;
+  enterBossRun(id, mode); clearFx(); B.reset();
+  if (!keepHp) player.hp = CFG.player.maxHp;
+  player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 };
+}
 
 let last = performance.now(), now = 0, paused = true;
 const ARROWS = { '1,0': '→', '-1,0': '←', '0,-1': '↑', '0,1': '↓', '1,-1': '↗', '-1,-1': '↖', '1,1': '↘', '-1,1': '↙' };
@@ -1228,13 +1627,24 @@ function update(dt) {
     updateProps(dt);
     const near = clamp(1 - (Math.hypot(player.x - (A.w - W), player.y - D.y) - 40) / 120);
     doorOpen += (near - doorOpen) * Math.min(1, dt * 8);
-    if (player.x >= A.w - W - player.r - .5 && Math.abs(player.y - D.y) < D.h / 2 - 4) go(enterIntro);
-  } else { gomel.update(dt); updateWaves(dt); shake = Math.max(0, shake - dt); }
+    if (atDoor(1)) go(() => enterIntro());
+  } else {
+    B.update(dt); updateWaves(dt); updateShots(dt); updateDrops(dt); shake = Math.max(0, shake - dt);
+    // after a kill: left door back to the start (the run continues), right door on to the next boss
+    if (cleared) {
+      cleared += dt;
+      const open = cleared > 1.2;
+      exitL += ((open ? Math.max(.35, doorNear(-1)) : 0) - exitL) * Math.min(1, dt * 6);
+      exitR += ((open && rightExit() ? Math.max(.35, doorNear(1)) : 0) - exitR) * Math.min(1, dt * 6);
+      if (open && atDoor(-1)) go(enterLobby);
+      else if (open && rightExit() && atDoor(1)) { const n = nextBoss(bossId); go(() => enterIntro(n)); }
+    }
+  }
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.x += b.vx * dt; b.y += b.vy * dt;
     let dead = b.x < W || b.x > A.w - W || b.y < W || b.y > A.h - W;
-    if (!dead && scene === 'boss' && Math.hypot(b.x - gomel.cx, b.y - gomel.cy) < gomel.r + b.r && gomel.hit(b)) dead = true;
+    if (!dead && scene === 'boss' && Math.hypot(b.x - B.cx, b.y - B.cy) < B.r + b.r && B.hit(b)) dead = true;
     if (dead) { flashes.push({ x: b.x, y: b.y, t: .08, spark: 1 }); bullets.splice(i, 1); }
   }
   for (const a of [flashes, pops]) for (let i = a.length - 1; i >= 0; i--) if ((a[i].t -= dt) <= 0) a.splice(i, 1);
@@ -1242,14 +1652,18 @@ function update(dt) {
 
 function draw() {
   if (scene === 'intro') return drawIntro();
-  ctx.drawImage(scene === 'lobby' ? ROOMS.lobby : ROOMS.tide, 0, 0, A.w, A.h);
-  if (scene === 'lobby') { drawDoor(); drawWardrobe(); drawRack(); drawBoard(); drawBossBoard(); drawConsole(); PROPS.forEach(drawPropLabel); }
+  ctx.drawImage(scene === 'lobby' ? ROOMS.lobby : ROOMS[BOSSES[bossId].room], 0, 0, A.w, A.h);
+  if (scene === 'lobby') { const tg = lobbyTarget(); drawWallDoor(1, doorOpen, bossName(tg), ...BOSSES[tg].door); drawWardrobe(); drawRack(); drawBoard(); drawBossBoard(); drawConsole(); PROPS.forEach(drawPropLabel); }
   // draw whichever is further up the screen first
   if (scene === 'boss') {
     ctx.save(); if (shake > 0) ctx.translate((Math.random() - .5) * shake * 40, (Math.random() - .5) * shake * 40);
-    gomel.drawMarker(); drawWaves();
-    if (!gomel.airborne && gomel.y < player.y) { gomel.draw(); player.draw(); } else { player.draw(); gomel.draw(); }
-    drawSplash();
+    if (cleared) {
+      if (exitL > .01) drawWallDoor(-1, exitL, 'Back to start', '255,201,74', '#ffc94a');
+      if (rightExit()) { const n = nextBoss(bossId); drawWallDoor(1, exitR, bossName(n), ...BOSSES[n].door); }
+    }
+    B.drawMarker(); drawWaves(); drawDrops();
+    if (!B.airborne && B.y < player.y) { B.draw(); player.draw(); } else { player.draw(); B.draw(); }
+    drawShots(); drawSplash();
     ctx.restore();
   } else player.draw();
   ctx.fillStyle = '#ffe9a8';
@@ -1259,7 +1673,7 @@ function draw() {
   }
   for (const f of flashes) { ctx.fillStyle = f.spark ? '#ff9a5a' : '#fff4c0'; ctx.beginPath(); ctx.arc(f.x, f.y, (f.spark ? 6 : 8) * (f.t / .08), 0, TAU); ctx.fill(); }
   for (const p of pops) txt(p.txt, p.x, p.y - (.6 - p.t) * 40, { font: '14px Silkscreen, monospace', fill: p.col || '#ffc94a', a: Math.min(1, p.t * 3) });
-  if (scene === 'boss') gomel.drawHud();
+  if (scene === 'boss') B.drawHud();
   if (run) drawTimer();
   drawHearts();
 }
