@@ -77,8 +77,8 @@ Main pieces in the script, top to bottom:
 - When a boss dies `bossDefeated(id)` drops `CFG.drops.hearts` hearts (each heals one heart) and, after 1.2 s, opens a
   left door ("Back to start", the run continues and the lobby door then leads to the next boss) and, mid full run, a
   right door to the next boss. Health carries over between bosses in a full run.
-- Graycen (`graycen`, `drawGraycen()`, `CFG.vibe`, room `vibe`, `drawVibeIntro()`): skinny and lanky, messy wavy hair,
-  trimmed beard with clean edges, white suit, shield sunglasses. No attacks yet (to be designed),
+- Graycen (`graycen`, `drawGraycen()`, `CFG.vibe`, room `vibe`, `drawVibeIntro()`): skinny and lanky, medium-brown hair parted in the middle and swept to both sides,
+  sharply defined beard and a separate moustache with a small gap at the mouth corners, white suit, shield sunglasses. No attacks yet (to be designed),
   he just walks around. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).

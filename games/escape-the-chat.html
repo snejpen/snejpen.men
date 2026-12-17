@@ -844,38 +844,61 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   // neck and head: long thin neck, narrow face
   const hy = jt - 20;
   c.fillStyle = skin(-4, 4); c.fillRect(-3.5, jt - 9, 7, 11);
-  // messy wavy hair: one big wavy mass behind the head, falling over the ears
+  // hair: medium brown, parted in the middle and swept out to both sides, ending around the jaw
   const wavy = (pts, col) => {
     c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]);
     for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
     c.closePath(); c.fill();
   };
-  const hairCol = F ? '#9a7a68' : '#4a2617', hairHi = F ? '#b49484' : '#7a4428';
-  wavy([-13, hy + 8, -17, hy + 2, -15, hy - 4, -19, hy - 10, -15, hy - 15, -16, hy - 23, -8, hy - 24, -3, hy - 30, 4, hy - 26,
-    11, hy - 29, 14, hy - 21, 20, hy - 17, 17, hy - 10, 20, hy - 3, 16, hy + 2, 17, hy + 8, 12, hy + 10, 0, hy + 4, -13, hy + 8], hairCol);
+  const hairCol = F ? '#a88a76' : '#6b4128', hairHi = F ? '#c2a694' : '#94603c', hairLo = F ? '#8a6c5a' : '#4a2a18';
+  // back mass behind the head, rounded on top and hanging to jaw level on both sides
+  wavy([-13, hy + 10, -16, hy + 1, -15, hy - 8, -14, hy - 19, 0, hy - 22, 14, hy - 19, 15, hy - 8, 16, hy + 1, 13, hy + 10,
+    10, hy + 8, 0, hy + 6, -10, hy + 8, -13, hy + 10], hairLo);
   if (back) {
-    wavy([-15, hy + 10, -16, hy - 6, -12, hy - 20, 0, hy - 24, 12, hy - 20, 16, hy - 6, 15, hy + 10, 0, hy + 14, -15, hy + 10], hairCol);
-    if (!F) for (const [a, b, d2, e] of [[-10, hy - 14, -6, hy + 4], [0, hy - 18, 2, hy + 6], [9, hy - 14, 6, hy + 4]]) line(hairHi, 1.4, [a, b, a + 4, (b + e) / 2, d2, e]);
+    wavy([-15, hy + 9, -16, hy - 6, -12, hy - 20, 0, hy - 23, 12, hy - 20, 16, hy - 6, 15, hy + 9, 0, hy + 13, -15, hy + 9], hairCol);
+    if (!F) for (const s of [-1, 1]) {
+      line(hairHi, 1.4, [s * 2, hy - 20, s * 9, hy - 16, s * 12, hy - 4]);
+      line(hairHi, 1.2, [s * 6, hy - 12, s * 9, hy - 2, s * 9, hy + 8]);
+    }
   } else {
     // narrow face
     shape(skin(-10, 10), () => { c.beginPath(); c.ellipse(0, hy + 1, 9.5, 13.5, 0, 0, TAU); }, null);
-    // trimmed beard: covers jaw, chin and upper lip, with a sharp line on the cheeks and a clean neckline
+    // beard and moustache: two separate, sharp-edged shapes with a little bare skin between them at the mouth corners
     if (!F) {
-      const beard = '#6a3420';
+      const beard = '#4f2b19';
       c.fillStyle = beard; c.beginPath();
       c.moveTo(-9.3, hy - 1);                                  // sideburn
-      c.quadraticCurveTo(-9.5, hy + 9, -3, hy + 14);           // jaw, left
-      c.quadraticCurveTo(0, hy + 15.5, 3, hy + 14);            // chin
-      c.quadraticCurveTo(9.5, hy + 9, 9.3, hy - 1);            // jaw, right
-      c.lineTo(7.8, hy - 1); c.lineTo(5.2, hy + 6.5);          // sharp cheek line down to the corner of the mouth
-      c.quadraticCurveTo(0, hy + 4.8, -5.2, hy + 6.5);         // moustache over the upper lip
-      c.lineTo(-7.8, hy - 1); c.closePath(); c.fill();
-      c.fillStyle = '#e3a589';                                  // mouth / lower lip showing through
-      c.beginPath(); c.moveTo(-3.6, hy + 7.4); c.quadraticCurveTo(0, hy + 6.6, 3.6, hy + 7.4); c.quadraticCurveTo(0, hy + 10, -3.6, hy + 7.4); c.fill();
-      c.fillStyle = beard; c.fillRect(-.8, hy + 10, 1.6, 1.6); // little patch under the lip
-      c.fillStyle = 'rgba(30,12,6,.25)';                       // stubble texture
-      for (let i = 0; i < 18; i++) { const a = i * 2.39, r = 4 + (i % 5) * 1.2; c.fillRect(Math.cos(a) * r * .9, hy + 9 + Math.sin(a) * 3.5, 1, 1); }
+      c.quadraticCurveTo(-9.6, hy + 9, -3, hy + 14.2);         // jaw, left
+      c.quadraticCurveTo(0, hy + 15.8, 3, hy + 14.2);          // chin
+      c.quadraticCurveTo(9.6, hy + 9, 9.3, hy - 1);            // jaw, right
+      c.lineTo(7.9, hy - 1);                                   // sharp cheek line
+      c.quadraticCurveTo(7.4, hy + 5, 6.4, hy + 8.2);          // down to just past the mouth corner
+      c.quadraticCurveTo(4.6, hy + 10.6, 1.3, hy + 10.4);      // under the lower lip
+      c.lineTo(.8, hy + 9.6); c.lineTo(-.8, hy + 9.6);         // small patch under the lip
+      c.lineTo(-1.3, hy + 10.4);
+      c.quadraticCurveTo(-4.6, hy + 10.6, -6.4, hy + 8.2);
+      c.quadraticCurveTo(-7.4, hy + 5, -7.9, hy - 1);
+      c.closePath(); c.fill();
+      // moustache on its own, ends stop short of the beard
+      c.beginPath(); c.moveTo(-4.6, hy + 6.8);
+      c.quadraticCurveTo(-3.6, hy + 3.4, 0, hy + 3.9);
+      c.quadraticCurveTo(3.6, hy + 3.4, 4.6, hy + 6.8);
+      c.quadraticCurveTo(2.4, hy + 5.6, 0, hy + 6);
+      c.quadraticCurveTo(-2.4, hy + 5.6, -4.6, hy + 6.8); c.fill();
+      c.fillStyle = '#d99a80';                                  // lower lip
+      c.beginPath(); c.moveTo(-3.4, hy + 7.3); c.quadraticCurveTo(0, hy + 6.5, 3.4, hy + 7.3); c.quadraticCurveTo(0, hy + 9.6, -3.4, hy + 7.3); c.fill();
     }
+    // front hair: two curtains from the centre part, swept out over the temples and down past the ears
+    for (const s of [-1, 1]) {
+      wavy([s * .6, hy - 21, s * 9, hy - 22, s * 14, hy - 14, s * 15.5, hy - 4, s * 14.5, hy + 7, s * 13, hy + 9, s * 11.5, hy + 6,
+        s * 10.6, hy - 2, s * 9.8, hy - 9, s * 5, hy - 12, s * .6, hy - 14, s * .4, hy - 18, s * .6, hy - 21], hairCol);
+      if (!F) {
+        line(hairHi, 1.3, [s * 1.5, hy - 19, s * 8, hy - 19, s * 12.5, hy - 10]);
+        line(hairHi, 1.1, [s * 3, hy - 15, s * 9, hy - 14, s * 12, hy - 3]);
+        line(hairLo, 1, [s * 12.5, hy - 6, s * 13.6, hy + 1, s * 13, hy + 7]);
+      }
+    }
+    if (!F) line(skin(-6, 6), .8, [0, hy - 19.5, .2, hy - 16.5, 0, hy - 13.8]);   // the part itself
     // wide shield sunglasses with a gold bar
     const sg = c.createLinearGradient(0, hy - 6, 0, hy + 2);
     sg.addColorStop(0, '#15121f'); sg.addColorStop(1, F ? '#bbb' : '#5d5a7a');
@@ -884,14 +907,6 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
     c.fillStyle = '#d9b45a'; c.fillRect(-12.5, hy - 7, 25, 1.5);
     const gl = (t * .6) % 3;
     if (gl < .35 && !F) { c.save(); c.globalAlpha = .8; c.fillStyle = '#fff'; const gx = -11 + gl / .35 * 22; poly(c, [gx, hy - 5, gx + 2.5, hy - 5, gx - 1, hy, gx - 3.5, hy]); c.restore(); }
-    // messy fringe swept up and to the side, a few loose strands
-    wavy([-11, hy - 7, -13, hy - 14, -9, hy - 17, -5, hy - 22, 1, hy - 19, 6, hy - 24, 10, hy - 18, 14, hy - 15, 11, hy - 9,
-      8, hy - 13, 4, hy - 11, 0, hy - 14, -4, hy - 10, -8, hy - 12, -11, hy - 7], hairCol);
-    if (!F) {
-      line(hairHi, 1.3, [-9, hy - 13, -5, hy - 19, 0, hy - 17]); line(hairHi, 1.3, [2, hy - 18, 6, hy - 22, 10, hy - 17]);
-      line(hairHi, 1.2, [-14, hy - 6, -16, hy - 12, -13, hy - 18]); line(hairHi, 1.2, [14, hy - 5, 17, hy - 12, 14, hy - 19]);
-      line(hairCol, 1.6, [10, hy - 10, 14, hy - 6, 12, hy - 1]);   // strand hanging over the temple
-    }
   }
   c.restore();
 }
