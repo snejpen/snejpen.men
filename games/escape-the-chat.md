@@ -81,12 +81,15 @@ Main pieces in the script, top to bottom:
   sharply defined beard and a separate moustache with a small gap at the mouth corners, white suit, shield sunglasses.
   Fight (all numbers in `CFG.vibe`): walks for a moment, then one of four moves, never the same twice in a row:
   pistol (laser sight, then a 3-round burst), knife fan, smoke bomb (vanishes, reappears behind you with a red ring,
-  slashes) and a tracking sniper laser that freezes, blinks, then fires down the line. Breakpoints are marked on his bar:
-  at 66% (`volley`) he leaps out, and snipers on the right wall aim at every horizontal lane but one (green, "SAFE");
-  three rounds, a new safe lane each time (never the one you're in or the last one). At 33% (`backstab`) the lights go
-  out, only his sunglasses glint, he dashes in behind you and stabs for one heart. It never takes the last half heart,
+  pulls a knife with a glint, then a wide slash: poses `knife` and `slash`) and a tracking sniper laser that freezes, blinks, then fires down the line. Breakpoints are marked on his bar:
+  at 66% (`volley`) he leaps out, and snipers on the right wall aim at every horizontal lane but one (not marked: the safe lane is the one with no sniper or laser);
+  three rounds, a new safe lane each time (never the one you're in or the last one). At 33% (`backstab`) a full-screen cutscene
+  (`drawStabCut`, timings in `STAB`) shows him creeping up behind you, pulling a knife and slashing, for one heart. It never takes the last half heart,
   so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
+- Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
+  slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
+  Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
 - Test key `9`: instantly kills the boss in the room. It marks the run as a TEST RUN, which can't be uploaded.
 - `R` in the lobby resets an unfinished run.

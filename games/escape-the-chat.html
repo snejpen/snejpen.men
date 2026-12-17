@@ -35,6 +35,8 @@ canvas:focus-visible{box-shadow:0 0 0 3px var(--gold)}
 .ward button{font:400 13px Silkscreen,monospace;color:var(--ink);background:#2a1f2d;border:2px solid #4a3a45;border-radius:6px;padding:8px 12px;min-height:36px;cursor:pointer}
 .ward button:hover{background:#3a2c3e}
 .ward button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.ward button.locked{opacity:.55;border-style:dashed;cursor:not-allowed}
+.ward button.locked:hover{background:#2a1f2d}
 .ward button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ward button small{display:block;font:400 11px 'Space Grotesk',sans-serif;color:var(--dim);margin-top:2px}
 .ward .wdone{margin-top:16px;width:100%;background:var(--gold);color:#1a0d05;border-color:var(--gold)}
@@ -114,7 +116,7 @@ const CFG = {
     // at 66%: leaps out of the arena, snipers line the right wall and shoot every lane but one, rounds times
     volley: { at: .66, lanes: 8, aim: 2.6, fire: .3, gap: .6, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
-    backstab: { at: .33, damage: 2, dark: .6, wait: .9, dash: .25, hold: .9, light: .6 } },
+    backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -742,7 +744,7 @@ const gomel = {
 // Skinny and lanky: narrow shoulders, thin arms and legs, a loose white suit, black shirt and bow tie,
 // wide shield sunglasses with a gold bar, messy wavy brown hair, a trimmed beard with clean edges, patterned sneakers.
 // spin: 0..1 turns him around; flash: hit flash.
-// pose: 'clasp' (hands together in front), 'pistol' (pistol held low), 'pistolAim' (pointing it sideways),
+// pose: 'knife' (knife raised), 'slash' (knife swept across), 'clasp' (hands together in front), 'pistol' (pistol held low), 'pistolAim' (pointing it sideways),
 //       'sniper' (rifle held across the body), 'sniperShoulder' (rifle resting on the shoulder).
 function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   const sx = Math.cos(spin * TAU), back = sx < 0, F = flash > 0;
@@ -827,6 +829,14 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
     c.fillStyle = dark; c.fillRect(37, 2.5, 4.5, 8);
     c.restore();
   };
+  const knife = (hx, hy, a) => {   // combat knife, grip at (hx, hy), blade pointing at angle a
+    c.save(); c.translate(hx, hy); c.rotate(a);
+    c.fillStyle = F ? '#999' : '#1b1b20'; c.fillRect(-8, -2.5, 10, 5);
+    c.fillStyle = F ? '#bbb' : '#55555f'; c.fillRect(2, -4.5, 2.5, 9);
+    c.fillStyle = F ? '#fff' : '#dfe6ee'; poly(c, [4.5, -3, 30, -1, 34, 1.5, 4.5, 3]);
+    c.fillStyle = F ? '#fff' : '#ffffff'; c.fillRect(6, -2.2, 22, 1);
+    c.restore();
+  };
   const hangL = () => { sleeve(-1, -27, jt + 38, -24, jt + 68 + sway * .3); hand(-24, jt + 72 + sway * .3); };
   if (pose === 'clasp') {
     sleeve(-1, -26, jt + 40, -3, jt + 62); sleeve(1, 26, jt + 40, 3, jt + 60);
@@ -848,6 +858,12 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
     hangL();
     rifle(15, jt + 56, -1.25);
     sleeve(1, 34, jt + 32, 27, jt + 19); hand(27, jt + 19);
+  } else if (pose === 'knife') {      // knife pulled out and raised high
+    hangL();
+    sleeve(1, 34, jt - 4, 27, jt - 34); hand(27, jt - 36); knife(27, jt - 38, -1.85);
+  } else if (pose === 'slash') {      // follow-through: arm swept down and across
+    hangL();
+    sleeve(1, 30, jt + 36, -16, jt + 52); hand(-16, jt + 52); knife(-18, jt + 54, 2.6);
   }
 
   // neck and head: long thin neck, narrow face
@@ -1018,9 +1034,12 @@ const graycen = {
       case 'strike':   // short windup, then a knife slash around him
         if (st >= V.windup) {
           if (Math.hypot(player.x - this.tgt.x, player.y - this.tgt.y) < V.radius + player.r * .5) player.hurt(V.damage);
-          this.slash = { x: this.tgt.x, y: this.tgt.y - 20, t: .25, dir: this.dir }; shake = Math.max(shake, .12);
-          this.walkOn(.5);
+          this.slash = { x: this.tgt.x, y: this.tgt.y - 70 * this.scale, t: .3, dir: this.dir, big: 1 }; shake = Math.max(shake, .15);
+          this.set('follow');
         }
+        break;
+      case 'follow':   // holds the slash pose for a moment
+        if (st >= .35) this.walkOn(.4);
         break;
       case 'snipe': {  // laser follows the player, stops for a moment, then one shot down the line
         this.face(player.x);
@@ -1052,29 +1071,27 @@ const graycen = {
         if (st >= VV.back) { this.z = 0; shake = .3; this.puff(this.x, this.y, 18); this.walkOn(1); }
         break;
       // ---- 33%: lights out, backstab ----
-      case 'stab': {
-        const t1 = VS.dark, t2 = t1 + VS.wait, t3 = t2 + VS.dash, t4 = t3 + VS.hold, t5 = t4 + VS.light;
-        if (st >= t2 && !this.stab) {
-          const f = player.face, side = Math.abs(f.x) < .5 ? (this.x < player.x ? -1 : 1) * 30 : 0;   // just behind, a bit to the side so both stay visible
-          const bx = clamp(player.x - f.x * 38 + side, W + 30, A.w - W - 30), by = clamp(player.y - f.y * 26 + 4, W + 70, A.h - W - 10);
-          this.stab = { fx: this.x, fy: this.y, bx, by, hit: false };
+      case 'stab': {   // fade to black, full-screen cutscene (drawStabCut), fade back in with him right behind you
+        const ct = st - VS.fade;
+        if (!this.stab) { this.stab = { hit: false, placed: false }; bullets.length = 0; }
+        if (ct >= STAB.hit && !this.stab.hit) {
+          // always costs a heart, but never the last half heart: the backstab can't end the run on its own
+          this.stab.hit = true; const n = Math.min(VS.damage, player.hp - 1);
+          if (n > 0) player.hp -= n;
+          this.stab.n = n;
         }
-        if (this.stab) {
-          const k = easeOut(clamp((st - t2) / VS.dash)), s = this.stab;
-          this.x = s.fx + (s.bx - s.fx) * k; this.y = s.fy + (s.by - s.fy) * k; this.face(player.x);
-          if (st >= t3 && !s.hit) {
-            // always costs a heart, but never the last half heart: the backstab can't end the run on its own
-            s.hit = true; const n = Math.min(VS.damage, player.hp - 1);
-            if (n > 0) { player.hp -= n; pops.push({ x: player.x, y: player.y - 24, t: .9, txt: '-' + n / 2, col: '#ff6b5a' }); }
-            this.flash = .35; shake = .4; this.slash = { x: player.x, y: player.y - 16, t: .3, dir: this.dir };
-          }
+        if (ct >= VS.cut && !this.stab.placed) {
+          this.stab.placed = true;
+          const f = player.face, side = Math.abs(f.x) < .5 ? (this.x < player.x ? -1 : 1) * 30 : 0;   // just behind, a bit to the side
+          this.x = clamp(player.x - f.x * 38 + side, W + 30, A.w - W - 30); this.y = clamp(player.y - f.y * 26 + 4, W + 70, A.h - W - 10); this.face(player.x);
+          if (this.stab.n) pops.push({ x: player.x, y: player.y - 24, t: .9, txt: '-' + this.stab.n / 2, col: '#ff6b5a' });
         }
-        if (st >= t5) { player.inv = 1; this.walkOn(.8); }
+        if (st >= VS.fade + VS.cut + VS.back) { player.inv = 1; this.walkOn(.8); }
         break;
       }
     }
     if (this.slash && (this.slash.t -= dt) <= 0) this.slash = null;
-    if (!this.gone && this.state !== 'strike') {
+    if (!this.gone && this.state !== 'strike' && this.state !== 'follow') {
       const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
       if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
     }
@@ -1087,7 +1104,7 @@ const graycen = {
     this.safe = this.prevSafe = s; this.fired = false; this.set('volley');
   },
   pose() {
-    return { aim: 'pistolAim', burst: 'pistolAim', throw: 'clasp', snipe: 'sniper', leave: 'sniperShoulder', return: 'sniperShoulder', strike: 'clasp', smoke: 'clasp' }[this.state] || 'pistol';
+    return { aim: 'pistolAim', burst: 'pistolAim', throw: 'clasp', snipe: 'sniper', leave: 'sniperShoulder', return: 'sniperShoulder', strike: this.st < VB.vanish.windup * .25 ? 'clasp' : 'knife', follow: 'slash', smoke: 'clasp' }[this.state] || 'pistol';
   },
   // telegraphs on the floor, drawn under everyone
   drawMarker() {
@@ -1118,12 +1135,7 @@ const graycen = {
     const inn = clamp(st / .3);
     for (let i = 0; i < VV.lanes; i++) {
       const y = W + i * laneH, cy = y + laneH / 2;
-      if (i === this.safe) {
-        ctx.fillStyle = `rgba(120,255,160,${.16 + .08 * Math.sin(now * 8)})`; ctx.fillRect(x0, y + 3, A.w - W - x0, laneH - 6);
-        ctx.strokeStyle = '#7dffa8'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.strokeRect(x0 + 2, y + 4, A.w - W - x0 - 4, laneH - 8); ctx.setLineDash([]);
-        txt('SAFE', A.w - W - 40, cy + 6, { font: '700 14px Silkscreen, monospace', fill: '#9fffbf' });
-        continue;
-      }
+      if (i === this.safe) continue;   // no sniper, no laser: the player has to spot the gap
       if (firing) {
         const f = 1 - (st - VV.aim) / VV.fire;
         ctx.fillStyle = `rgba(255,60,70,${.55 * f})`; ctx.fillRect(x0, y + 4, x1 - x0, laneH - 8);
@@ -1147,7 +1159,6 @@ const graycen = {
         ctx.restore();
       }
     }
-    if (st < VV.aim) txt('GET TO THE SAFE LANE', A.w / 2, 112, { font: '700 16px Silkscreen, monospace', fill: '#9fffbf', a: .75 + .25 * Math.sin(now * 8) });
     txt(`VOLLEY ${this.round + 1}/${VV.rounds}`, A.w / 2, 92, { font: '700 12px Silkscreen, monospace', fill: '#ff8a8a' });
   },
   draw() {
@@ -1157,15 +1168,13 @@ const graycen = {
     ctx.save(); ctx.globalAlpha = fade;
     const sh = 1 - Math.min(z, 600) / 600 * .7;
     ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s * sh, 10 * s * sh, 0, 0, TAU); ctx.fill();
-    // ghost trail while dashing in for the backstab
-    if (this.state === 'stab' && this.stab && !this.stab.hit) {
-      const sb = this.stab;
-      for (let i = 1; i <= 4; i++) { const k = clamp((this.st - VS.dark - VS.wait) / VS.dash) - i * .12; if (k < 0) continue;
-        ctx.save(); ctx.globalAlpha = .18 * fade; ctx.translate(sb.fx + (sb.bx - sb.fx) * easeOut(k), sb.fy + (sb.by - sb.fy) * easeOut(k)); ctx.scale(this.dir, 1); drawGraycen(ctx, 0, 0, s, now, 0, 0, 'clasp'); ctx.restore(); }
-    }
     ctx.translate(x, y - z); ctx.rotate(this.lean * .06); ctx.scale(this.dir, 1);
     drawGraycen(ctx, 0, 0, s, now, this.hitT, 0, this.pose());
     ctx.restore();
+    if (this.state === 'strike' && this.st > VB.vanish.windup * .3) {   // light catching the knife tip
+      const k = (this.st - VB.vanish.windup * .3) / (VB.vanish.windup * .7), gx = x + (27 - 34 * Math.sin(.29)) * s * this.dir, gy = y - (158 + 38 + 33) * s, r = 4 + 9 * Math.sin(Math.PI * clamp(k));
+      ctx.fillStyle = '#fff'; poly(ctx, [gx, gy - r, gx + r * .25, gy, gx, gy + r, gx - r * .25, gy]); poly(ctx, [gx - r, gy, gx, gy - r * .25, gx + r, gy, gx, gy + r * .25]);
+    }
     if (this.state === 'throw' && this.st > .1) {   // knives fanned in his hand before the throw
       for (let i = 0; i < 3; i++) { ctx.save(); ctx.translate(x + this.dir * 20, y - 110 * s); ctx.rotate(-.6 + i * .6 + Math.sin(now * 20) * .05); ctx.fillStyle = '#dfe6ee'; poly(ctx, [0, -2, 16, 0, 0, 2]); ctx.restore(); }
     }
@@ -1180,27 +1189,19 @@ const graycen = {
       ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(b.a) * 1400, b.y + Math.sin(b.a) * 1400); ctx.stroke();
     }
     if (this.state === 'stab') {
-      const st = this.st, t1 = VS.dark, t2 = t1 + VS.wait, t3 = t2 + VS.dash, t4 = t3 + VS.hold, t5 = t4 + VS.light;
-      const d = st < t1 ? st / t1 : st < t4 ? 1 : clamp(1 - (st - t4) / VS.light);
-      ctx.fillStyle = `rgba(2,2,6,${.95 * d})`; ctx.fillRect(0, 0, A.w, A.h);
-      // only his sunglasses catch the light in the dark
-      if (st > t1 * .7 && st < t2) {
-        const blink = (st - t1) % .5 < .4, hx = this.x, hy = this.y - 168 * this.scale;
-        if (blink) { ctx.fillStyle = '#d9b45a'; ctx.fillRect(hx - 10, hy, 20, 2); ctx.fillStyle = '#fff'; ctx.fillRect(hx - 6, hy + 2, 3, 2); ctx.fillRect(hx + 4, hy + 2, 3, 2); }
-      }
-      if (st >= t2 && st < t4 + VS.light) {   // the dash and the stab, lit only around the player
-        const g = ctx.createRadialGradient(player.x, player.y - 20, 10, player.x, player.y - 20, 110);
-        g.addColorStop(0, `rgba(255,255,255,${.12 * d})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g; ctx.fillRect(player.x - 120, player.y - 140, 240, 240);
-        if (d > .5) { ctx.save(); ctx.globalAlpha = d; if (this.y < player.y) { this.draw(); player.draw(); } else { player.draw(); this.draw(); } ctx.restore(); }
-      }
-      if (this.stab && this.stab.hit && st < t3 + .25) { ctx.fillStyle = `rgba(200,10,20,${.45 * (1 - (st - t3) / .25)})`; ctx.fillRect(0, 0, A.w, A.h); }
-      if (st > t1 && st < t4) txt('LIGHTS OUT', A.w / 2, A.h / 2 - 120, { font: '700 22px Silkscreen, monospace', fill: '#e8434f', a: clamp((st - t1) * 3) * .9 });
+      const st = this.st, ct = st - VS.fade;
+      if (ct < 0) { ctx.fillStyle = `rgba(0,0,0,${st / VS.fade})`; ctx.fillRect(0, 0, A.w, A.h); }
+      else if (ct < VS.cut) { ctx.save(); ctx.setTransform(1 / PIX, 0, 0, 1 / PIX, 0, 0); drawStabCut(ctx, ct); ctx.restore(); }
+      else { ctx.fillStyle = `rgba(0,0,0,${clamp(1 - (ct - VS.cut) / VS.back)})`; ctx.fillRect(0, 0, A.w, A.h); }
     }
     if (this.slash) {
       const sl = this.slash, k = sl.t / .25;
       ctx.strokeStyle = `rgba(255,255,255,${clamp(k)})`; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(sl.x, sl.y, 34, -2.4 * sl.dir, -2.4 * sl.dir + 2.2 * sl.dir, sl.dir < 0); ctx.stroke();
+      if (sl.big) {   // wide crescent: the knife's path
+        const R = VB.vanish.radius, a0 = sl.dir > 0 ? -1.2 : Math.PI + 1.2, a1 = sl.dir > 0 ? 2.3 : Math.PI - 2.3, ccw = sl.dir < 0;
+        ctx.strokeStyle = `rgba(232,67,79,${clamp(k) * .7})`; ctx.lineWidth = 14; ctx.beginPath(); ctx.ellipse(sl.x, sl.y + 30, R, R * .7, 0, a0, a1, ccw); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,255,255,${clamp(k)})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.ellipse(sl.x, sl.y + 30, R, R * .7, 0, a0, a1, ccw); ctx.stroke();
+      } else { ctx.beginPath(); ctx.arc(sl.x, sl.y, 34, -2.4 * sl.dir, -2.4 * sl.dir + 2.2 * sl.dir, sl.dir < 0); ctx.stroke(); }
     }
   },
   drawHud() {
@@ -1217,6 +1218,62 @@ const graycen = {
     }
   }
 };
+// The 33% backstab, shown full screen like a boss intro. ct = seconds into the cutscene (0..VS.cut).
+// He creeps out of the dark behind the player, pulls a knife, glint, slash, red flash. Damage lands at STAB.hit.
+const STAB = { creep: [.35, 1.45], draw: 1.45, glint: 1.75, hit: 2.05, out: 3.0 };
+function drawStabCut(c, ct) {
+  const Wd = A.w, H = A.h, ground = H - 78, px = 610, hitK = ct - STAB.hit;
+  c.save();
+  if (hitK > 0 && hitK < .25) c.translate((Math.random() - .5) * 18, (Math.random() - .5) * 12);
+  // dark alley: near black, a cold light from above on the player
+  c.fillStyle = '#07060a'; c.fillRect(-20, -20, Wd + 40, H + 40);
+  const g = c.createRadialGradient(px, ground - 120, 20, px, ground - 120, 330);
+  g.addColorStop(0, 'rgba(150,160,190,.32)'); g.addColorStop(1, 'rgba(150,160,190,0)'); c.fillStyle = g; c.fillRect(0, 0, Wd, H);
+  c.fillStyle = '#14121a'; c.fillRect(0, ground, Wd, H - ground);
+  c.fillStyle = 'rgba(150,160,190,.18)'; c.beginPath(); c.ellipse(px, ground + 4, 170, 18, 0, 0, TAU); c.fill();
+  // the player, unaware, looking the other way; knocked forward by the stab
+  const knock = hitK > 0 ? easeOut(clamp(hitK / .3)) * 26 : 0;
+  c.save(); c.translate(px + knock, ground - 16 * 6.2); c.scale(6.2, 6.2);
+  drawHuman(c, { x: 1, y: 0 }, 0, 0, outfit, now);
+  c.restore();
+  // Graycen: slides in from the dark on the left, stops right behind the player
+  const ck = easeOut(clamp((ct - STAB.creep[0]) / (STAB.creep[1] - STAB.creep[0]))), gx = -160 + ck * (px - 110 + 160), s = 1.85;
+  const pose = ct < STAB.draw ? 'clasp' : ct < STAB.hit ? 'knife' : 'slash';
+  c.save(); c.globalAlpha = .35 + .65 * clamp((ct - STAB.creep[0]) / .9);
+  drawGraycen(c, gx, ground, s, now * .5, 0, 0, pose);
+  c.restore();
+  // shadow over him until the knife comes out
+  const shade = c.createLinearGradient(gx - 120, 0, gx + 140, 0);
+  const sa = .75 * (1 - clamp((ct - STAB.draw) / .4));
+  shade.addColorStop(0, `rgba(7,6,10,${sa + .15})`); shade.addColorStop(1, `rgba(7,6,10,${sa * .4})`);
+  c.fillStyle = shade; c.fillRect(gx - 140, 0, 290, ground);
+  // sunglasses catch the light while he creeps
+  if (ct > STAB.creep[0] && ct < STAB.draw) { const hy = ground - (158 + 26) * s; c.fillStyle = '#d9b45a'; c.fillRect(gx - 12 * s, hy, 24 * s, 2.5); c.fillStyle = '#fff'; c.fillRect(gx + 3, hy + 4, 7, 3); }
+  // glint on the raised knife
+  if (ct > STAB.glint - .15 && ct < STAB.hit) {
+    const k = Math.sin(Math.PI * clamp((ct - STAB.glint + .15) / .4)), kx = gx + (27 - 9.5) * s, ky = ground - (158 + 38 + 33) * s, r = 6 + 22 * k;
+    c.fillStyle = '#fff'; poly(c, [kx, ky - r, kx + r * .22, ky, kx, ky + r, kx - r * .22, ky]); poly(c, [kx - r, ky, kx, ky - r * .22, kx + r, ky, kx, ky + r * .22]);
+  }
+  // the slash: a big white crescent across the player's back, then a red flash
+  if (hitK > 0 && hitK < .45) {
+    const k = 1 - hitK / .45;
+    c.lineCap = 'round';
+    c.strokeStyle = `rgba(232,67,79,${k * .8})`; c.lineWidth = 34; c.beginPath(); c.ellipse(px - 30, ground - 100, 130, 80, -.5, -1.9, .6); c.stroke();
+    c.strokeStyle = `rgba(255,255,255,${k})`; c.lineWidth = 10; c.beginPath(); c.ellipse(px - 30, ground - 100, 130, 80, -.5, -1.9, .6); c.stroke();
+    c.fillStyle = `rgba(200,10,20,${.5 * k})`; c.fillRect(0, 0, Wd, H);
+  }
+  // letterbox bars, like the boss intros
+  const bar = 70 * easeOut(clamp(ct / .3));
+  c.fillStyle = '#000'; c.fillRect(0, 0, Wd, bar); c.fillRect(0, H - bar, Wd, bar);
+  c.restore();
+  if (ct > STAB.hit + .1) {
+    const a = clamp((ct - STAB.hit - .1) * 4) * clamp((VS.cut - ct) * 3);
+    txt('BACKSTABBED', A.w / 2, H - 100, { font: '700 52px Silkscreen, monospace', fill: '#e8434f', a, glow: '#000' });
+  }
+  if (ct > STAB.creep[0] + .3 && ct < STAB.draw + .2) txt('...', px - 140, H / 2 - 120, { font: '700 26px Silkscreen, monospace', fill: '#c9c3d6', a: .7 });
+  // fade out at the end of the cutscene
+  if (ct > STAB.out) { c.fillStyle = `rgba(0,0,0,${clamp((ct - STAB.out) / (VS.cut - STAB.out))})`; c.fillRect(0, 0, A.w, A.h); }
+}
 function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
@@ -1301,8 +1358,19 @@ const OPTS = {
   shirt: [['none', 'None'], ['tee', 'T-shirt']],
   pants: [['none', 'None'], ['jeans', 'Jeans']]
 };
+// boss drops: each boss drops one wearable the first time you beat it; until then its wardrobe slot shows as locked
+const LOOT = {
+  tidebreaker: { k: 'hat', id: 'snorkel', name: 'Goggles & snorkel' },
+  vibe: { k: 'pants', id: 'panties', name: 'Girls underwear' }
+};
+for (const l of Object.values(LOOT)) OPTS[l.k].push([l.id, l.name]);
+const unlocked = new Set();
+try { JSON.parse(localStorage.getItem('etcUnlocks') || '[]').forEach(id => unlocked.add(id)); } catch (e) {}
+const isLocked = id => Object.values(LOOT).some(l => l.id === id) && !unlocked.has(id);
+function unlock(id) { unlocked.add(id); try { localStorage.setItem('etcUnlocks', JSON.stringify([...unlocked])); } catch (e) {} }
 const outfit = { hat: 'none', shirt: 'none', pants: 'none', weapon: 'smg' };
 try { Object.assign(outfit, JSON.parse(localStorage.getItem('etcOutfit') || '{}')); } catch (e) {}
+for (const k of ['hat', 'shirt', 'pants']) if (isLocked(outfit[k])) outfit[k] = 'none';
 if (!CFG.weapons[outfit.weapon]) outfit.weapon = 'smg';
 const weapon = () => CFG.weapons[outfit.weapon];
 // weapon drawn pointing right, grip at (x, y)
@@ -1342,6 +1410,12 @@ function drawHuman(c, face, step, recoil, o, t) {
   }
   // shorts / jeans waist
   if (jeans) { c.fillStyle = '#3d5a8a'; c.fillRect(-7, -1, 14, 7); c.fillStyle = '#5a3a20'; c.fillRect(-7, -1, 14, 1.6); c.fillStyle = '#d8b04a'; c.fillRect(-1, -1, 2, 1.6); }
+  else if (o.pants === 'panties') {   // pink briefs with a lace trim and a little bow
+    c.fillStyle = '#ff8fc4'; poly(c, [-7.2, -1, 7.2, -1, 7.2, 2.5, 2, 6.5, -2, 6.5, -7.2, 2.5]);
+    c.fillStyle = '#ffd1e6'; c.fillRect(-7.2, -1, 14.4, 1.4);
+    c.fillStyle = '#e0559a'; c.fillRect(-7.2, 2.2, 3, .8); c.fillRect(4.2, 2.2, 3, .8);
+    if (!back) { c.fillStyle = '#e0306f'; poly(c, [-1.8, -.6, 0, .4, -1.8, 1.4]); poly(c, [1.8, -.6, 0, .4, 1.8, 1.4]); }
+  }
   else { c.fillStyle = '#c2462e'; c.fillRect(-7.5, -1, 15, 6); c.fillStyle = '#e8653f'; c.fillRect(-7.5, -1, 15, 1.6); c.fillStyle = '#8f2f1e'; c.fillRect(-.5, 2, 1, 3); }
   // arms
   const tee = o.shirt === 'tee';
@@ -1363,8 +1437,23 @@ function drawHuman(c, face, step, recoil, o, t) {
     c.fillStyle = '#1b1420'; c.fillRect(-3.4 + ex, -17 + ey, 1.8, 2.2); c.fillRect(1.6 + ex, -17 + ey, 1.8, 2.2);
     c.fillStyle = SKD; c.fillRect(-1.4 + ex, -13.4 + ey, 2.8, .9);
   }
+  if (o.hat === 'snorkel') drawSnorkel(c, face, back);
   if (!back) gun();
   if (o.hat === 'tall') drawTallHat(c, t);
+}
+// swimming goggles on the eyes and a snorkel up the side of the head
+function drawSnorkel(c, face, back) {
+  const ex = back ? 0 : face.x * 2, side = face.x < -.3 ? 1 : -1;
+  c.fillStyle = '#1d2a3a'; c.fillRect(-7.3, -19.2, 14.6, 2.2);                  // strap
+  if (!back) {
+    c.fillStyle = '#1d2a3a'; c.beginPath(); c.roundRect(-5.6 + ex, -19.8, 11.2, 5.4, 2); c.fill();
+    c.fillStyle = '#7fd6ff'; c.fillRect(-4.6 + ex, -18.9, 4, 3.6); c.fillRect(.6 + ex, -18.9, 4, 3.6);
+    c.fillStyle = '#e9fbff'; c.fillRect(-4.2 + ex, -18.6, 1.3, 1.2); c.fillRect(1 + ex, -18.6, 1.3, 1.2);
+  }
+  // tube: from the mouth, round the cheek, up past the top of the head
+  c.strokeStyle = '#ff8a2a'; c.lineWidth = 2.2; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(back ? side * 4 : ex, -13); c.quadraticCurveTo(side * 9.5, -12.5, side * 9, -19); c.lineTo(side * 9, -31); c.stroke();
+  c.fillStyle = '#e05a14'; c.fillRect(side * 9 - 1.6, -33, 3.2, 3);
 }
 // a very, very tall white cowboy hat
 function drawTallHat(c, t) {
@@ -1518,7 +1607,8 @@ function buildMenu(name) {
   if (m.html) { $('wopts').innerHTML = m.html(); return; }
   $('wopts').innerHTML = Object.entries(m.sections).map(([k, title]) =>
     `<div class="wsec"><h3>${title}</h3><div class="wbtns">` +
-    OPTS[k].map(([id, label]) => `<button type="button" data-k="${k}" data-v="${id}" aria-pressed="${outfit[k] === id}">${label}` +
+    OPTS[k].map(([id, label]) => isLocked(id) ? `<button type="button" class="locked" disabled aria-label="Locked item">???<small>Locked: beat a boss</small></button>` :
+      `<button type="button" data-k="${k}" data-v="${id}" aria-pressed="${outfit[k] === id}">${label}` +
       (k === 'weapon' ? `<small>${CFG.weapons[id].fireRate} shots/s · ${CFG.weapons[id].damage} dmg</small>` : '') + `</button>`).join('') +
     `</div></div>`).join('') + `<button type="button" class="wdone" id="wdone">Done  [E]</button>`;
 }
@@ -1805,6 +1895,9 @@ const drops = [];
 function bossDefeated(id) {
   killBoss(id);
   cleared = .001;
+  const loot = LOOT[id];
+  if (loot && !unlocked.has(loot.id))   // the boss's wearable, until you've picked it up once
+    drops.push({ x: clamp(B.x, W + 40, A.w - W - 40), y: clamp(B.y + 40, W + 60, A.h - W - 30), vx: 0, vy: 30, z: 0, vz: 420, t: 0, loot });
   for (let i = 0; i < CFG.drops.hearts; i++) {
     const a = -Math.PI / 2 + (i - (CFG.drops.hearts - 1) / 2) * .9;
     drops.push({ x: clamp(B.x + Math.cos(a) * 20, W + 30, A.w - W - 30), y: clamp(B.y + 10, W + 40, A.h - W - 30),
@@ -1819,17 +1912,42 @@ function updateDrops(dt) {
       d.vz -= 900 * dt; d.z = Math.max(0, d.z + d.vz * dt); if (d.z === 0 && d.vz < 0) d.vz = 0;
     }
     if (d.t > .5 && !player.dead && Math.hypot(player.x - d.x, player.y - d.y) < player.r + 14) {
-      player.hp = Math.min(CFG.player.maxHp, player.hp + 2);
-      pops.push({ x: d.x, y: d.y - 20, t: .7, txt: '+1 ♥', col: '#ff6b7a' });
+      if (d.loot) {
+        unlock(d.loot.id);
+        pops.push({ x: d.x, y: d.y - 30, t: 2.2, txt: 'NEW: ' + d.loot.name.toUpperCase(), col: '#ffc94a' });
+        pops.push({ x: d.x, y: d.y - 12, t: 2.2, txt: 'wear it from the wardrobe', col: '#f1e6d6' });
+      } else {
+        player.hp = Math.min(CFG.player.maxHp, player.hp + 2);
+        pops.push({ x: d.x, y: d.y - 20, t: .7, txt: '+1 ♥', col: '#ff6b7a' });
+      }
       drops.splice(i, 1);
     }
   }
+}
+// a boss's wearable lying on the floor: gold glow, sparkles, the item itself
+function drawLoot(c, id, x, y) {
+  const g = c.createRadialGradient(x, y, 2, x, y, 30);
+  g.addColorStop(0, 'rgba(255,201,74,.55)'); g.addColorStop(1, 'rgba(255,201,74,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 30, 0, TAU); c.fill();
+  for (let i = 0; i < 3; i++) { const a = now * 2 + i * TAU / 3, sx = x + Math.cos(a) * 20, sy = y + Math.sin(a) * 12, r = 2 + Math.sin(now * 6 + i) * 1.5;
+    c.fillStyle = '#fff6c8'; poly(c, [sx, sy - r * 2, sx + r * .5, sy, sx, sy + r * 2, sx - r * .5, sy]); }
+  c.save(); c.translate(x, y); c.scale(1.6, 1.6);
+  if (id === 'snorkel') {
+    c.fillStyle = '#1d2a3a'; c.fillRect(-9, -2, 18, 2); c.beginPath(); c.roundRect(-6, -4, 12, 6, 2); c.fill();
+    c.fillStyle = '#7fd6ff'; c.fillRect(-5, -3, 4.2, 4); c.fillRect(.8, -3, 4.2, 4);
+    c.strokeStyle = '#ff8a2a'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(7, 5); c.quadraticCurveTo(10, 5, 10, 1); c.lineTo(10, -9); c.stroke();
+  } else {
+    c.fillStyle = '#ff8fc4'; poly(c, [-8, -4, 8, -4, 8, 0, 2.5, 5, -2.5, 5, -8, 0]);
+    c.fillStyle = '#ffd1e6'; c.fillRect(-8, -4, 16, 1.6);
+    c.fillStyle = '#e0306f'; poly(c, [-2, -3.4, 0, -2.2, -2, -1]); poly(c, [2, -3.4, 0, -2.2, 2, -1]);
+  }
+  c.restore();
 }
 function drawDrops() {
   const px = 3;
   for (const d of drops) {
     const bob = d.z > 0 ? d.z : Math.abs(Math.sin(now * 3 + d.x)) * 4, x0 = d.x - 10, y0 = d.y - 22 - bob;
     ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 9, 3, 0, 0, TAU); ctx.fill();
+    if (d.loot) { drawLoot(ctx, d.loot.id, d.x, y0 + 8); continue; }
     ctx.fillStyle = 'rgba(255,80,100,.25)'; ctx.beginPath(); ctx.arc(d.x, y0 + 8, 16, 0, TAU); ctx.fill();
     HEART.forEach((row, ry) => [...row].forEach((ch, rx) => {
       if (ch !== 'X') return;
