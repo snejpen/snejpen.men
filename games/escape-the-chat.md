@@ -19,7 +19,7 @@ Everything tunable is in the `CFG` object at the top of the script:
 - `weapons` — the gun rack: `smg` (8 shots/s, 10 dmg) and `pistol` (4 shots/s, 20 dmg). Add a new weapon here and
   in `drawWeapon()` and it appears on the rack menu.
 - `door` — door position on the right wall of the first room.
-- `gomel` — boss: `hp` 1876 (was 2680, cut 30%), wander speed and time, slam combo timing (`crouch`, `rise`, `hang`, `fall`, `recover`),
+- `gomel` — boss: `hp` 1407 (was 2680, cut 30% to 1876, then 25% to 1407), wander speed and time, slam combo timing (`crouch`, `rise`, `hang`, `fall`, `recover`),
   number of slams, `landDamage` (2 = one heart), `landRadius` 100.
 - `wave` — the ring each slam sends out: speed, thickness, `gap` (opening width in px), `gaps` (3 openings),
   `drift` (how far the opening near the player is shifted sideways, capped so it's always reachable), `damage` (1 = half a heart).
@@ -56,7 +56,7 @@ Main pieces in the script, top to bottom:
 - Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
   (with a `minMs` = fastest realistic kill), and call `killBoss('<id>')` when it dies. A new boss list gets a fresh
   leaderboard (times are stored per `route`), since times with more bosses aren't comparable.
-  When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 3: raised when Graycen got his attacks).
+  When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 4: raised when Gomel's hp went down to 1407; 3 was Graycen's attacks).
 - Anti-cheat: the Worker hands out a random single-use run token and notes the server time each boss fight starts
   (`/run/start`, `/run/enter`); each kill (`/run/kill`) is rejected if the boss time differs from the Worker's clock by
   more than 4 s or is under that boss's minimum, and the full-run total is checked the same way. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
