@@ -729,163 +729,170 @@ const gomel = {
 };
 
 // ---------- Graycen phase 1, The Vibe Assassin ----------
-// Sprite: front view, feet at origin, ~195 units tall, same painted style as Gomel.
-// White suit, black shirt and bow tie, big shield sunglasses, curly brown hair, patterned sneakers.
-// pose: 'clasp', 'pistol', 'pistolAim', 'sniper', 'sniperShoulder'.
-// spin: 0..1 turns him around (pirouette); flash: hit flash.
+// Sprite: front view, feet at origin, ~200 units tall, painted style like Gomel.
+// Skinny and lanky: narrow shoulders, thin arms and legs, a loose white suit, black shirt and bow tie,
+// wide shield sunglasses with a gold bar, messy wavy brown hair, a trimmed beard with clean edges, patterned sneakers.
+// spin: 0..1 turns him around; flash: hit flash.
+// pose: 'clasp' (hands together in front), 'pistol' (pistol held low), 'pistolAim' (pointing it sideways),
+//       'sniper' (rifle held across the body), 'sniperShoulder' (rifle resting on the shoulder).
 function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   const sx = Math.cos(spin * TAU), back = sx < 0, F = flash > 0;
   c.save(); c.translate(x, y); c.scale(s * Math.max(.12, Math.abs(sx)) * (back ? -1 : 1), s);
   c.lineJoin = c.lineCap = 'round';
-  const sway = Math.sin(t * 3) * 1.5, bob = Math.abs(Math.sin(t * 3)) * 1.5;
-  const suit = (x0, x1) => {
-    if (F) return '#ffffff';
-    const g = c.createLinearGradient(x0, 0, x1, 0);
-    g.addColorStop(0, '#c9c1b4'); g.addColorStop(.45, '#f3eee5'); g.addColorStop(1, '#fffdf8'); return g;
-  };
-  const skin = (x0, x1) => {
-    if (F) return '#ffe2d0';
-    const g = c.createLinearGradient(x0, 0, x1, 0);
-    g.addColorStop(0, '#c98a6c'); g.addColorStop(.55, '#eab196'); g.addColorStop(1, '#ffd7bf'); return g;
-  };
-  const shape = (fill, path, rim = true) => {
+  const sway = Math.sin(t * 3) * 1.2, bob = Math.abs(Math.sin(t * 3)) * 1.2;
+  const grad = (x0, x1, a, b, d) => { if (F) return '#ffffff'; const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, a); g.addColorStop(.5, b); g.addColorStop(1, d); return g; };
+  const suit = (x0, x1) => grad(x0, x1, '#c6bdb0', '#f1ece3', '#fffdf8');
+  const skin = (x0, x1) => F ? '#ffe2d0' : grad(x0, x1, '#c98a6c', '#ebb397', '#ffd8c2');
+  const shape = (fill, path, outline = '#a99f91') => {
+    if (outline && !F) { path(); c.strokeStyle = outline; c.lineWidth = 2; c.stroke(); }
     path(); c.fillStyle = fill; c.fill();
-    if (rim && !F) { c.save(); path(); c.clip(); c.translate(-3, 3); path(); c.strokeStyle = '#ffffff66'; c.lineWidth = 3; c.stroke(); c.restore(); }
+    if (!F) { c.save(); path(); c.clip(); c.translate(-2.5, 2.5); path(); c.strokeStyle = '#ffffff70'; c.lineWidth = 2.5; c.stroke(); c.restore(); }
   };
   const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.stroke(); };
 
-  // sneakers: cream with a black monogram-ish pattern and a white sole
+  // sneakers: narrow, cream with a dark repeating pattern and a white sole
   for (const d of [-1, 1]) {
-    const fx = d * 12;
-    shape(F ? '#fff' : '#efe6d3', () => { c.beginPath(); c.moveTo(fx - 10, -2); c.quadraticCurveTo(fx - 11, -12, fx - 4, -13); c.lineTo(fx + 6, -12); c.quadraticCurveTo(fx + d * 14, -9, fx + d * 13, -2); c.closePath(); }, false);
+    const fx = d * 8;
+    shape(F ? '#fff' : '#efe6d3', () => { c.beginPath(); c.moveTo(fx - 7, -1); c.quadraticCurveTo(fx - 8, -10, fx - 3, -11); c.lineTo(fx + 4, -10.5); c.quadraticCurveTo(fx + d * 10, -8, fx + d * 10, -1); c.closePath(); }, '#8e8576');
     if (!F) {
       c.fillStyle = '#2a2420';
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) c.fillRect(fx - 8 + i * 3.6 + j * 1.8, -10 + j * 3.5, 2, 1.6);
-      c.fillStyle = '#fbf8f2'; c.fillRect(fx - 11, -3, 23, 3);
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) c.fillRect(fx - 6 + i * 3.2 + j * 1.6, -9 + j * 3.2, 1.8, 1.4);
+      c.fillStyle = '#fbf8f2'; c.fillRect(fx - 8, -2.5, 17, 2.5);
     }
   }
-  // trousers: long and slim, slight crease
+  // trousers: long thin legs, a little loose at the ankle
   for (const d of [-1, 1]) {
-    shape(suit(d * 4, d * 22), () => {
-      c.beginPath(); c.moveTo(d * 2, -96); c.lineTo(d * 20, -96);
-      c.quadraticCurveTo(d * 20, -50, d * 18, -12); c.lineTo(d * 5, -12); c.quadraticCurveTo(d * 4, -50, d * 2, -96); c.closePath();
+    shape(suit(d * 1, d * 13), () => {
+      c.beginPath(); c.moveTo(d * 1.5, -92); c.lineTo(d * 12, -92);
+      c.quadraticCurveTo(d * 12.5, -50, d * 13, -10); c.lineTo(d * 3.5, -10); c.quadraticCurveTo(d * 3, -50, d * 1.5, -92); c.closePath();
     });
-    line(F ? '#ddd' : '#d6cfc3', 1.2, [d * 11, -90, d * 11.5, -50, d * 11, -14]);
+    line(F ? '#ddd' : '#d4ccbf', 1, [d * 7, -86, d * 7.6, -50, d * 8, -13]);
   }
-  // jacket body
-  const jt = -152 + bob;
+  // jacket: narrow shoulders, hangs loose and straight on a skinny frame
+  const jt = -158 + bob;
   const jacket = () => {
-    c.beginPath(); c.moveTo(-14, jt); c.quadraticCurveTo(-30, jt + 1, -33, jt + 10);
-    c.quadraticCurveTo(-30, jt + 40, -27, jt + 66); c.lineTo(-25, jt + 74); c.quadraticCurveTo(0, jt + 80, 25, jt + 74);
-    c.lineTo(27, jt + 66); c.quadraticCurveTo(30, jt + 40, 33, jt + 10); c.quadraticCurveTo(30, jt + 1, 14, jt); c.closePath();
+    c.beginPath(); c.moveTo(-9, jt); c.quadraticCurveTo(-20, jt, -22, jt + 6);
+    c.quadraticCurveTo(-20, jt + 36, -20, jt + 70); c.quadraticCurveTo(0, jt + 75, 20, jt + 70);
+    c.quadraticCurveTo(20, jt + 36, 22, jt + 6); c.quadraticCurveTo(20, jt, 9, jt); c.closePath();
   };
-  shape(suit(-34, 34), jacket);
+  shape(suit(-22, 22), jacket);
   if (!back) {
-    // black shirt in the V, lapels, bow tie
-    c.fillStyle = F ? '#666' : '#141217';
-    c.beginPath(); c.moveTo(-11, jt + 1); c.lineTo(11, jt + 1); c.lineTo(0, jt + 44); c.closePath(); c.fill();
-    c.fillStyle = F ? '#fff' : '#e6dfd3';
-    for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * 11, jt + 1); c.lineTo(d * 17, jt + 14); c.lineTo(d * 9, jt + 18); c.lineTo(d * 1, jt + 44); c.lineTo(d * 3, jt + 32); c.closePath(); c.fill(); }
-    c.fillStyle = F ? '#555' : '#0b0a0d';
-    c.beginPath(); c.moveTo(0, jt + 6); c.lineTo(-9, jt + 1); c.lineTo(-9, jt + 11); c.closePath(); c.moveTo(0, jt + 6); c.lineTo(9, jt + 1); c.lineTo(9, jt + 11); c.closePath(); c.fill();
-    c.beginPath(); c.arc(0, jt + 6, 2.4, 0, TAU); c.fill();
-    // button and pocket flaps
-    c.fillStyle = F ? '#eee' : '#cfc6b8'; c.beginPath(); c.arc(1, jt + 52, 2, 0, TAU); c.fill();
-    line(F ? '#ddd' : '#cbc3b6', 1.4, [-24, jt + 58, -16, jt + 59, -9, jt + 58]); line(F ? '#ddd' : '#cbc3b6', 1.4, [9, jt + 58, 16, jt + 59, 24, jt + 58]);
-    line(F ? '#ddd' : '#cbc3b6', 1.2, [12, jt + 24, 18, jt + 25, 24, jt + 24]);
-  } else {
-    line(F ? '#ddd' : '#cfc7ba', 1.4, [0, jt + 8, .5, jt + 40, 0, jt + 76]);   // back seam
-  }
-  // arms. pose: 'clasp' (hands together in front), 'pistol' (pistol held low at his side),
-  // 'pistolAim' (arm out, pointing the pistol sideways), 'sniper' (rifle held across the body), 'sniperShoulder' (rifle on the shoulder)
+    c.fillStyle = F ? '#666' : '#141217';                                     // black shirt in the V
+    c.beginPath(); c.moveTo(-8, jt + 1); c.lineTo(8, jt + 1); c.lineTo(0, jt + 40); c.closePath(); c.fill();
+    c.fillStyle = F ? '#fff' : '#e4ddd1';                                     // lapels
+    for (const d of [-1, 1]) { c.beginPath(); c.moveTo(d * 8, jt + 1); c.lineTo(d * 13, jt + 12); c.lineTo(d * 7, jt + 15); c.lineTo(d * 1, jt + 40); c.lineTo(d * 2.5, jt + 28); c.closePath(); c.fill(); }
+    c.fillStyle = F ? '#555' : '#0b0a0d';                                     // bow tie
+    c.beginPath(); c.moveTo(0, jt + 5); c.lineTo(-7, jt + 1); c.lineTo(-7, jt + 9); c.closePath(); c.moveTo(0, jt + 5); c.lineTo(7, jt + 1); c.lineTo(7, jt + 9); c.closePath(); c.fill();
+    c.beginPath(); c.arc(0, jt + 5, 1.8, 0, TAU); c.fill();
+    c.fillStyle = F ? '#eee' : '#cfc6b8'; c.beginPath(); c.arc(1, jt + 48, 1.6, 0, TAU); c.fill();
+    line(F ? '#ddd' : '#cbc3b6', 1.2, [-17, jt + 56, -12, jt + 57, -7, jt + 56]); line(F ? '#ddd' : '#cbc3b6', 1.2, [7, jt + 56, 12, jt + 57, 17, jt + 56]);
+  } else line(F ? '#ddd' : '#cfc7ba', 1.2, [0, jt + 8, .4, jt + 40, 0, jt + 72]);
+
+  // arms: thin sleeves from the shoulder through the elbow to the hand
   const sleeve = (d, ex, ey, hx, hy) => {
-    const path = () => { c.beginPath(); c.moveTo(d * 25, jt + 6); c.quadraticCurveTo(ex, ey, hx, hy); };
-    c.lineCap = 'round';
-    path(); c.strokeStyle = F ? '#ddd' : '#a99f91'; c.lineWidth = 14; c.stroke();      // outline so the sleeve reads against the jacket
-    path(); c.strokeStyle = suit(Math.min(d * 20, hx), Math.max(d * 40, hx)); c.lineWidth = 11; c.stroke();
-    if (!F) { c.save(); c.translate(-1.5 * d, -1.5); path(); c.strokeStyle = '#ffffff66'; c.lineWidth = 3; c.stroke(); c.restore(); }
-    c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.arc(hx, hy, 6.2, 0, TAU); c.fill();   // cuff
+    const path = () => { c.beginPath(); c.moveTo(d * 19, jt + 6); c.quadraticCurveTo(ex, ey, hx, hy); };
+    path(); c.strokeStyle = F ? '#ddd' : '#a99f91'; c.lineWidth = 10.5; c.stroke();
+    path(); c.strokeStyle = suit(Math.min(d * 14, hx), Math.max(d * 30, hx)); c.lineWidth = 8; c.stroke();
+    if (!F) { c.save(); c.translate(-1.2 * d, -1.2); path(); c.strokeStyle = '#ffffff70'; c.lineWidth = 2; c.stroke(); c.restore(); }
+    c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.arc(hx, hy, 4.6, 0, TAU); c.fill();   // cuff
   };
-  const hand = (hx, hy, r = 5.5) => { c.fillStyle = skin(hx - r, hx + r); c.beginPath(); c.arc(hx, hy, r, 0, TAU); c.fill(); };
+  const hand = (hx, hy, r = 4.2) => { c.fillStyle = skin(hx - r, hx + r); c.beginPath(); c.ellipse(hx, hy, r, r * 1.15, 0, 0, TAU); c.fill(); };
   const pistol = (hx, hy, a) => {
     c.save(); c.translate(hx, hy); c.rotate(a);
-    c.fillStyle = F ? '#999' : '#1b1b20'; c.fillRect(-3, -5, 26, 7);              // slide
-    c.fillStyle = F ? '#aaa' : '#2c2c33'; c.fillRect(-3, 1, 8, 10);               // grip
-    c.fillStyle = F ? '#ccc' : '#55555f'; c.fillRect(0, -5, 22, 1.6);             // highlight
-    c.fillStyle = '#000'; c.fillRect(22, -3, 2, 3);                              // muzzle
+    c.fillStyle = F ? '#999' : '#1b1b20'; c.fillRect(-3, -4, 22, 6);
+    c.fillStyle = F ? '#aaa' : '#2c2c33'; c.fillRect(-3, 1, 7, 9);
+    c.fillStyle = F ? '#ccc' : '#55555f'; c.fillRect(0, -4, 18, 1.4);
+    c.fillStyle = '#000'; c.fillRect(18, -2.5, 2, 2.5);
     c.restore();
   };
-  // rifle from (x0, y0) = stock end, pointing at angle a, length L
-  const rifle = (x0, y0, a, L = 128) => {
+  const rifle = (x0, y0, a, L = 120) => {   // from the stock end, pointing at angle a
     c.save(); c.translate(x0, y0); c.rotate(a);
     const dark = F ? '#999' : '#1f2024', mid = F ? '#aaa' : '#34363d', wood = F ? '#bbb' : '#4a3a2c';
-    c.fillStyle = wood; poly(c, [0, -4, 26, -5, 30, 2, 22, 7, 0, 6]);           // stock
-    c.fillStyle = dark; c.fillRect(26, -5, 44, 8);                                // receiver
-    c.fillStyle = mid; c.fillRect(70, -3, L - 70, 4);                             // barrel
-    c.fillStyle = dark; c.fillRect(L - 6, -4, 8, 6);                              // muzzle brake
-    c.fillStyle = dark; c.fillRect(34, -12, 30, 6);                               // scope
-    c.fillStyle = F ? '#ddd' : '#7fd6ff'; c.fillRect(62, -11, 3, 4);              // scope lens
-    c.fillStyle = mid; c.fillRect(40, -7, 3, 3); c.fillRect(56, -7, 3, 3);        // scope mounts
-    c.fillStyle = dark; c.fillRect(40, 3, 5, 9);                                  // grip / mag
+    c.fillStyle = wood; poly(c, [0, -3.5, 24, -4.5, 28, 2, 20, 6, 0, 5]);
+    c.fillStyle = dark; c.fillRect(24, -4.5, 40, 7);
+    c.fillStyle = mid; c.fillRect(64, -2.5, L - 64, 3.5);
+    c.fillStyle = dark; c.fillRect(L - 6, -3.5, 7, 5.5);
+    c.fillStyle = dark; c.fillRect(31, -11, 28, 5.5);
+    c.fillStyle = F ? '#ddd' : '#7fd6ff'; c.fillRect(57, -10, 2.5, 3.5);
+    c.fillStyle = mid; c.fillRect(37, -6, 2.5, 2.5); c.fillRect(51, -6, 2.5, 2.5);
+    c.fillStyle = dark; c.fillRect(37, 2.5, 4.5, 8);
     c.restore();
   };
+  const hangL = () => { sleeve(-1, -27, jt + 38, -24, jt + 68 + sway * .3); hand(-24, jt + 72 + sway * .3); };
   if (pose === 'clasp') {
-    for (const d of [-1, 1]) {
-      shape(suit(d * 20, d * 40), () => {
-        c.beginPath(); c.moveTo(d * 24, jt + 2); c.quadraticCurveTo(d * 40, jt + 6, d * 37, jt + 34);
-        c.quadraticCurveTo(d * 33, jt + 58, d * 10, jt + 66 + sway * d * .3); c.lineTo(d * 7, jt + 57);
-        c.quadraticCurveTo(d * 24, jt + 50, d * 25, jt + 30); c.closePath();
-      });
-      c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.ellipse(d * 9, jt + 62, 4, 6, d * .6, 0, TAU); c.fill();   // cuff
-    }
+    sleeve(-1, -26, jt + 40, -3, jt + 62); sleeve(1, 26, jt + 40, 3, jt + 60);
     if (!back) {
-      c.fillStyle = skin(-8, 8);
-      c.beginPath(); c.ellipse(-3, jt + 66, 7, 5.5, .3, 0, TAU); c.ellipse(4, jt + 64, 7, 5, -.3, 0, TAU); c.fill();
-      if (!F) { c.fillStyle = '#f4f4f4'; c.fillRect(-12, jt + 58, 6, 3); c.fillStyle = '#e0453c'; c.fillRect(-10, jt + 58, 2, 3); }   // wristband
+      hand(-2, jt + 65, 4.6); hand(3, jt + 63, 4.6);
+      if (!F) { c.fillStyle = '#f4f4f4'; c.fillRect(-9, jt + 58, 5, 2.5); c.fillStyle = '#e0453c'; c.fillRect(-7.5, jt + 58, 1.6, 2.5); }   // wristband
     }
   } else if (pose === 'pistol') {
-    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
-    sleeve(1, 38, jt + 36, 33, jt + 64 - sway * .3); hand(33, jt + 68); pistol(33, jt + 70, 1.75);
+    hangL();
+    sleeve(1, 27, jt + 38, 24, jt + 66 - sway * .3); hand(24, jt + 70); pistol(24, jt + 72, 1.75);
   } else if (pose === 'pistolAim') {
-    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
-    sleeve(1, 48, jt + 6, 72, jt + 6 + sway * .4); hand(74, jt + 6 + sway * .4); pistol(76, jt + 4 + sway * .4, 0);
+    hangL();
+    sleeve(1, 38, jt + 6, 58, jt + 6 + sway * .4); hand(60, jt + 6 + sway * .4); pistol(62, jt + 4 + sway * .4, 0);
   } else if (pose === 'sniper') {
-    rifle(-40, jt + 72, -.95);
-    sleeve(-1, -40, jt + 42, -22, jt + 50); hand(-22, jt + 50);
-    sleeve(1, 40, jt + 30, 14, jt + 16); hand(14, jt + 16);
+    rifle(-34, jt + 70, -.95);
+    sleeve(-1, -30, jt + 40, -17, jt + 48); hand(-17, jt + 48);
+    sleeve(1, 30, jt + 28, 11, jt + 17); hand(11, jt + 17);
   } else if (pose === 'sniperShoulder') {
-    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
-    rifle(20, jt + 58, -1.25);   // stock in his hand, barrel up past his shoulder
-    sleeve(1, 44, jt + 34, 33, jt + 20); hand(33, jt + 20);
+    hangL();
+    rifle(15, jt + 56, -1.25);
+    sleeve(1, 34, jt + 32, 27, jt + 19); hand(27, jt + 19);
   }
-  // neck and head
+
+  // neck and head: long thin neck, narrow face
   const hy = jt - 20;
-  c.fillStyle = skin(-6, 6); c.fillRect(-5, jt - 8, 10, 10);
-  const hair = (col, pts) => { c.fillStyle = col; c.beginPath(); pts.forEach(([a, b, r]) => { c.moveTo(a + r, b); c.arc(a, b, r, 0, TAU); }); c.fill(); };
-  const curls = [[-16, hy - 10, 8], [-9, hy - 17, 8], [0, hy - 19, 9], [9, hy - 17, 8], [16, hy - 10, 8], [-19, hy - 1, 6.5], [19, hy - 1, 6.5],
-    [-17, hy + 7, 5.5], [17, hy + 7, 5.5], [-5, hy - 12, 7], [6, hy - 12, 7]];
-  hair(F ? '#9a7a68' : '#3e2316', curls);
+  c.fillStyle = skin(-4, 4); c.fillRect(-3.5, jt - 9, 7, 11);
+  // messy wavy hair: one big wavy mass behind the head, falling over the ears
+  const wavy = (pts, col) => {
+    c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+    c.closePath(); c.fill();
+  };
+  const hairCol = F ? '#9a7a68' : '#4a2617', hairHi = F ? '#b49484' : '#7a4428';
+  wavy([-13, hy + 8, -17, hy + 2, -15, hy - 4, -19, hy - 10, -15, hy - 15, -16, hy - 23, -8, hy - 24, -3, hy - 30, 4, hy - 26,
+    11, hy - 29, 14, hy - 21, 20, hy - 17, 17, hy - 10, 20, hy - 3, 16, hy + 2, 17, hy + 8, 12, hy + 10, 0, hy + 4, -13, hy + 8], hairCol);
   if (back) {
-    hair(F ? '#9a7a68' : '#3e2316', [[0, hy, 14], [-8, hy + 8, 7], [8, hy + 8, 7]]);
+    wavy([-15, hy + 10, -16, hy - 6, -12, hy - 20, 0, hy - 24, 12, hy - 20, 16, hy - 6, 15, hy + 10, 0, hy + 14, -15, hy + 10], hairCol);
+    if (!F) for (const [a, b, d2, e] of [[-10, hy - 14, -6, hy + 4], [0, hy - 18, 2, hy + 6], [9, hy - 14, 6, hy + 4]]) line(hairHi, 1.4, [a, b, a + 4, (b + e) / 2, d2, e]);
   } else {
-    shape(skin(-13, 13), () => { c.beginPath(); c.ellipse(0, hy + 2, 12.5, 15, 0, 0, TAU); }, false);
-    // stubble along the jaw, mustache
+    // narrow face
+    shape(skin(-10, 10), () => { c.beginPath(); c.ellipse(0, hy + 1, 9.5, 13.5, 0, 0, TAU); }, null);
+    // trimmed beard: covers jaw, chin and upper lip, with a sharp line on the cheeks and a clean neckline
     if (!F) {
-      c.fillStyle = 'rgba(90,50,30,.35)'; c.beginPath(); c.ellipse(0, hy + 10, 11, 7.5, 0, 0, Math.PI); c.fill();
-      c.fillStyle = '#5a3420'; c.beginPath(); c.ellipse(-3.5, hy + 8, 4, 1.6, .15, 0, TAU); c.ellipse(3.5, hy + 8, 4, 1.6, -.15, 0, TAU); c.fill();
-      line('#7a4030', 1.3, [-3, hy + 11.5, 1, hy + 12.5, 4, hy + 11]);   // smirk
+      const beard = '#6a3420';
+      c.fillStyle = beard; c.beginPath();
+      c.moveTo(-9.3, hy - 1);                                  // sideburn
+      c.quadraticCurveTo(-9.5, hy + 9, -3, hy + 14);           // jaw, left
+      c.quadraticCurveTo(0, hy + 15.5, 3, hy + 14);            // chin
+      c.quadraticCurveTo(9.5, hy + 9, 9.3, hy - 1);            // jaw, right
+      c.lineTo(7.8, hy - 1); c.lineTo(5.2, hy + 6.5);          // sharp cheek line down to the corner of the mouth
+      c.quadraticCurveTo(0, hy + 4.8, -5.2, hy + 6.5);         // moustache over the upper lip
+      c.lineTo(-7.8, hy - 1); c.closePath(); c.fill();
+      c.fillStyle = '#e3a589';                                  // mouth / lower lip showing through
+      c.beginPath(); c.moveTo(-3.6, hy + 7.4); c.quadraticCurveTo(0, hy + 6.6, 3.6, hy + 7.4); c.quadraticCurveTo(0, hy + 10, -3.6, hy + 7.4); c.fill();
+      c.fillStyle = beard; c.fillRect(-.8, hy + 10, 1.6, 1.6); // little patch under the lip
+      c.fillStyle = 'rgba(30,12,6,.25)';                       // stubble texture
+      for (let i = 0; i < 18; i++) { const a = i * 2.39, r = 4 + (i % 5) * 1.2; c.fillRect(Math.cos(a) * r * .9, hy + 9 + Math.sin(a) * 3.5, 1, 1); }
     }
-    // big shield sunglasses with a gold bar
-    const sg = c.createLinearGradient(0, hy - 6, 0, hy + 3);
-    sg.addColorStop(0, '#15121f'); sg.addColorStop(1, F ? '#bbb' : '#6c5f9a');
-    c.fillStyle = sg; c.beginPath(); c.moveTo(-16, hy - 6); c.lineTo(16, hy - 6); c.lineTo(15, hy + 1); c.quadraticCurveTo(9, hy + 4, 2, hy + 1);
-    c.lineTo(0, hy); c.lineTo(-2, hy + 1); c.quadraticCurveTo(-9, hy + 4, -15, hy + 1); c.closePath(); c.fill();
-    c.fillStyle = '#d9b45a'; c.fillRect(-16, hy - 7, 32, 1.8);
+    // wide shield sunglasses with a gold bar
+    const sg = c.createLinearGradient(0, hy - 6, 0, hy + 2);
+    sg.addColorStop(0, '#15121f'); sg.addColorStop(1, F ? '#bbb' : '#5d5a7a');
+    c.fillStyle = sg; c.beginPath(); c.moveTo(-12.5, hy - 6); c.lineTo(12.5, hy - 6); c.lineTo(12, hy); c.quadraticCurveTo(7, hy + 2.6, 1.6, hy);
+    c.lineTo(0, hy - 1); c.lineTo(-1.6, hy); c.quadraticCurveTo(-7, hy + 2.6, -12, hy); c.closePath(); c.fill();
+    c.fillStyle = '#d9b45a'; c.fillRect(-12.5, hy - 7, 25, 1.5);
     const gl = (t * .6) % 3;
-    if (gl < .35 && !F) { c.save(); c.globalAlpha = .8; c.fillStyle = '#fff'; const gx = -14 + gl / .35 * 28; poly(c, [gx, hy - 5, gx + 3, hy - 5, gx - 1, hy + 1, gx - 4, hy + 1]); c.restore(); }
-    hair(F ? '#9a7a68' : '#4a2a1a', [[-9, hy - 13, 6], [0, hy - 14, 6.5], [9, hy - 13, 6], [-14, hy - 8, 4.5], [14, hy - 8, 4.5]]);
+    if (gl < .35 && !F) { c.save(); c.globalAlpha = .8; c.fillStyle = '#fff'; const gx = -11 + gl / .35 * 22; poly(c, [gx, hy - 5, gx + 2.5, hy - 5, gx - 1, hy, gx - 3.5, hy]); c.restore(); }
+    // messy fringe swept up and to the side, a few loose strands
+    wavy([-11, hy - 7, -13, hy - 14, -9, hy - 17, -5, hy - 22, 1, hy - 19, 6, hy - 24, 10, hy - 18, 14, hy - 15, 11, hy - 9,
+      8, hy - 13, 4, hy - 11, 0, hy - 14, -4, hy - 10, -8, hy - 12, -11, hy - 7], hairCol);
+    if (!F) {
+      line(hairHi, 1.3, [-9, hy - 13, -5, hy - 19, 0, hy - 17]); line(hairHi, 1.3, [2, hy - 18, 6, hy - 22, 10, hy - 17]);
+      line(hairHi, 1.2, [-14, hy - 6, -16, hy - 12, -13, hy - 18]); line(hairHi, 1.2, [14, hy - 5, 17, hy - 12, 14, hy - 19]);
+      line(hairCol, 1.6, [10, hy - 10, 14, hy - 6, 12, hy - 1]);   // strand hanging over the temple
+    }
   }
-  if (!F) hair('#7a4a2e', [[-6, hy - 21, 2.5], [5, hy - 22, 2.2], [-15, hy - 14, 2], [13, hy - 16, 2.2]]);   // curl highlights
   c.restore();
 }
 
