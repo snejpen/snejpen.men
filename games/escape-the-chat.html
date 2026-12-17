@@ -105,12 +105,9 @@ const CFG = {
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
   run: { bosses: ['tidebreaker', 'vibe'], version: 2, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
-  // Graycen phase 1, The Vibe Assassin: struts around, then alternates a spinning note burst and a dash combo
-  vibe: {
-    hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, strut: [1.8, 2.8], enrage: .5, shotDamage: 1, fingerGun: .9,
-    burst: { windup: .5, rings: 3, gap: .32, notes: 14, enragedNotes: 18, speed: 210 },   // rings of music notes with even gaps
-    dash: { aim: .75, speed: 950, count: 3, pause: .3, overshoot: 120, damage: 2 }          // red line telegraph, then a fast dash
-  },
+  // Graycen phase 1, The Vibe Assassin: no attacks yet, he just walks around.
+  // pose: 'clasp', 'pistol', 'pistolAim', 'sniper' or 'sniperShoulder' (see drawGraycen)
+  vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, pose: 'pistol' },
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -460,10 +457,14 @@ const ROOMS = {
     seed: 3, grout: '#102026', tiles: ['#1b2d33', '#1f333a', '#183037', '#1d3036'], wall: '#2f4148', brick: '#3e5860', light: '#5ff0ff', torches: corners,
   }),
   vibe: makeRoom({
-    seed: 11, grout: '#150c1c', tiles: ['#22142c', '#26162f', '#1f1229', '#2a1833'], wall: '#3a2348', brick: '#4d2e5e', light: '#ff5fd2', torches: corners,
-    extra: (f) => {   // a lit dance floor in the middle
-      const cols = ['#ff5fd2', '#b07bff', '#5ff0ff'];
-      for (let y = 4; y < 9; y++) for (let x = 6; x < 14; x++) { f.fillStyle = cols[(x + y) % 3] + ((x + y) % 2 ? '22' : '38'); f.fillRect(x * 48 + 1, y * 48 + 1, 46, 46); }
+    // concrete floor, steel walls, red emergency lights, a few crates
+    seed: 11, grout: '#16181d', tiles: ['#262931', '#2a2d35', '#23262d', '#2c2f37'], wall: '#33363f', brick: '#454954', light: '#e8434f', torches: corners,
+    extra: (f) => {
+      for (const [x, y] of [[90, 120], [130, 120], [810, 470], [850, 470], [810, 430]]) {
+        f.fillStyle = '#4a3a2a'; f.fillRect(x, y, 38, 34); f.fillStyle = '#5c4834'; f.fillRect(x + 3, y + 3, 32, 28);
+        f.strokeStyle = '#3a2c1f'; f.lineWidth = 2; f.beginPath(); f.moveTo(x + 3, y + 3); f.lineTo(x + 35, y + 31); f.moveTo(x + 35, y + 3); f.lineTo(x + 3, y + 31); f.stroke();
+      }
+      f.fillStyle = '#e8434f18'; f.fillRect(W, A.h / 2 - 2, A.w - 2 * W, 4);   // floor marking
     }
   })
 };
@@ -730,8 +731,9 @@ const gomel = {
 // ---------- Graycen phase 1, The Vibe Assassin ----------
 // Sprite: front view, feet at origin, ~195 units tall, same painted style as Gomel.
 // White suit, black shirt and bow tie, big shield sunglasses, curly brown hair, patterned sneakers.
+// pose: 'clasp', 'pistol', 'pistolAim', 'sniper', 'sniperShoulder'.
 // spin: 0..1 turns him around (pirouette); flash: hit flash.
-function drawGraycen(c, x, y, s, t, flash = 0, spin = 0) {
+function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   const sx = Math.cos(spin * TAU), back = sx < 0, F = flash > 0;
   c.save(); c.translate(x, y); c.scale(s * Math.max(.12, Math.abs(sx)) * (back ? -1 : 1), s);
   c.lineJoin = c.lineCap = 'round';
@@ -794,19 +796,67 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0) {
   } else {
     line(F ? '#ddd' : '#cfc7ba', 1.4, [0, jt + 8, .5, jt + 40, 0, jt + 76]);   // back seam
   }
-  // arms: sleeves come down and the hands clasp in front
-  for (const d of [-1, 1]) {
-    shape(suit(d * 20, d * 40), () => {
-      c.beginPath(); c.moveTo(d * 24, jt + 2); c.quadraticCurveTo(d * 40, jt + 6, d * 37, jt + 34);
-      c.quadraticCurveTo(d * 33, jt + 58, d * 10, jt + 66 + sway * d * .3); c.lineTo(d * 7, jt + 57);
-      c.quadraticCurveTo(d * 24, jt + 50, d * 25, jt + 30); c.closePath();
-    });
-    c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.ellipse(d * 9, jt + 62, 4, 6, d * .6, 0, TAU); c.fill();   // cuff
-  }
-  if (!back) {
-    c.fillStyle = skin(-8, 8);
-    c.beginPath(); c.ellipse(-3, jt + 66, 7, 5.5, .3, 0, TAU); c.ellipse(4, jt + 64, 7, 5, -.3, 0, TAU); c.fill();
-    if (!F) { c.fillStyle = '#f4f4f4'; c.fillRect(-12, jt + 58, 6, 3); c.fillStyle = '#e0453c'; c.fillRect(-10, jt + 58, 2, 3); }   // wristband
+  // arms. pose: 'clasp' (hands together in front), 'pistol' (pistol held low at his side),
+  // 'pistolAim' (arm out, pointing the pistol sideways), 'sniper' (rifle held across the body), 'sniperShoulder' (rifle on the shoulder)
+  const sleeve = (d, ex, ey, hx, hy) => {
+    const path = () => { c.beginPath(); c.moveTo(d * 25, jt + 6); c.quadraticCurveTo(ex, ey, hx, hy); };
+    c.lineCap = 'round';
+    path(); c.strokeStyle = F ? '#ddd' : '#a99f91'; c.lineWidth = 14; c.stroke();      // outline so the sleeve reads against the jacket
+    path(); c.strokeStyle = suit(Math.min(d * 20, hx), Math.max(d * 40, hx)); c.lineWidth = 11; c.stroke();
+    if (!F) { c.save(); c.translate(-1.5 * d, -1.5); path(); c.strokeStyle = '#ffffff66'; c.lineWidth = 3; c.stroke(); c.restore(); }
+    c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.arc(hx, hy, 6.2, 0, TAU); c.fill();   // cuff
+  };
+  const hand = (hx, hy, r = 5.5) => { c.fillStyle = skin(hx - r, hx + r); c.beginPath(); c.arc(hx, hy, r, 0, TAU); c.fill(); };
+  const pistol = (hx, hy, a) => {
+    c.save(); c.translate(hx, hy); c.rotate(a);
+    c.fillStyle = F ? '#999' : '#1b1b20'; c.fillRect(-3, -5, 26, 7);              // slide
+    c.fillStyle = F ? '#aaa' : '#2c2c33'; c.fillRect(-3, 1, 8, 10);               // grip
+    c.fillStyle = F ? '#ccc' : '#55555f'; c.fillRect(0, -5, 22, 1.6);             // highlight
+    c.fillStyle = '#000'; c.fillRect(22, -3, 2, 3);                              // muzzle
+    c.restore();
+  };
+  // rifle from (x0, y0) = stock end, pointing at angle a, length L
+  const rifle = (x0, y0, a, L = 128) => {
+    c.save(); c.translate(x0, y0); c.rotate(a);
+    const dark = F ? '#999' : '#1f2024', mid = F ? '#aaa' : '#34363d', wood = F ? '#bbb' : '#4a3a2c';
+    c.fillStyle = wood; poly(c, [0, -4, 26, -5, 30, 2, 22, 7, 0, 6]);           // stock
+    c.fillStyle = dark; c.fillRect(26, -5, 44, 8);                                // receiver
+    c.fillStyle = mid; c.fillRect(70, -3, L - 70, 4);                             // barrel
+    c.fillStyle = dark; c.fillRect(L - 6, -4, 8, 6);                              // muzzle brake
+    c.fillStyle = dark; c.fillRect(34, -12, 30, 6);                               // scope
+    c.fillStyle = F ? '#ddd' : '#7fd6ff'; c.fillRect(62, -11, 3, 4);              // scope lens
+    c.fillStyle = mid; c.fillRect(40, -7, 3, 3); c.fillRect(56, -7, 3, 3);        // scope mounts
+    c.fillStyle = dark; c.fillRect(40, 3, 5, 9);                                  // grip / mag
+    c.restore();
+  };
+  if (pose === 'clasp') {
+    for (const d of [-1, 1]) {
+      shape(suit(d * 20, d * 40), () => {
+        c.beginPath(); c.moveTo(d * 24, jt + 2); c.quadraticCurveTo(d * 40, jt + 6, d * 37, jt + 34);
+        c.quadraticCurveTo(d * 33, jt + 58, d * 10, jt + 66 + sway * d * .3); c.lineTo(d * 7, jt + 57);
+        c.quadraticCurveTo(d * 24, jt + 50, d * 25, jt + 30); c.closePath();
+      });
+      c.fillStyle = F ? '#fff' : '#d8d0c3'; c.beginPath(); c.ellipse(d * 9, jt + 62, 4, 6, d * .6, 0, TAU); c.fill();   // cuff
+    }
+    if (!back) {
+      c.fillStyle = skin(-8, 8);
+      c.beginPath(); c.ellipse(-3, jt + 66, 7, 5.5, .3, 0, TAU); c.ellipse(4, jt + 64, 7, 5, -.3, 0, TAU); c.fill();
+      if (!F) { c.fillStyle = '#f4f4f4'; c.fillRect(-12, jt + 58, 6, 3); c.fillStyle = '#e0453c'; c.fillRect(-10, jt + 58, 2, 3); }   // wristband
+    }
+  } else if (pose === 'pistol') {
+    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
+    sleeve(1, 38, jt + 36, 33, jt + 64 - sway * .3); hand(33, jt + 68); pistol(33, jt + 70, 1.75);
+  } else if (pose === 'pistolAim') {
+    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
+    sleeve(1, 48, jt + 6, 72, jt + 6 + sway * .4); hand(74, jt + 6 + sway * .4); pistol(76, jt + 4 + sway * .4, 0);
+  } else if (pose === 'sniper') {
+    rifle(-40, jt + 72, -.95);
+    sleeve(-1, -40, jt + 42, -22, jt + 50); hand(-22, jt + 50);
+    sleeve(1, 40, jt + 30, 14, jt + 16); hand(14, jt + 16);
+  } else if (pose === 'sniperShoulder') {
+    sleeve(-1, -38, jt + 36, -33, jt + 66 + sway * .3); hand(-33, jt + 70);
+    rifle(20, jt + 58, -1.25);   // stock in his hand, barrel up past his shoulder
+    sleeve(1, 44, jt + 34, 33, jt + 20); hand(33, jt + 20);
   }
   // neck and head
   const hy = jt - 20;
@@ -840,21 +890,13 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0) {
 }
 
 const VB = CFG.vibe;
-const shots = [];   // Graycen's music notes
+const shots = [];   // kept empty for now; Graycen has no attacks yet
 const graycen = {
-  x: VB.x, y: VB.y, scale: VB.scale, maxHp: VB.hp, hp: VB.hp, state: 'strut', st: 0, strutT: 2, dest: null,
-  hitT: 0, down: 0, spin: 0, ringN: 0, ringOff: 0, dashN: 0, aim: null, ghosts: [], ghostT: 0, enraged: false, next: 'burst', shotT: 0, lean: 0,
+  x: VB.x, y: VB.y, scale: VB.scale, maxHp: VB.hp, hp: VB.hp, st: 0, dest: null, hitT: 0, down: 0, lean: 0,
   airborne: false,
   get cx() { return this.x; }, get cy() { return this.y - 80 * this.scale; }, get r() { return 30 * this.scale; },
-  reset() {
-    Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, state: 'strut', st: 0, strutT: 1.5, dest: null, down: 0, spin: 0, ringN: 0, dashN: 0,
-      aim: null, ghosts: [], enraged: false, next: 'burst', shotT: 1, lean: 0 });
-    shots.length = 0;
-  },
-  set(s) { this.state = s; this.st = 0; },
-  spot() {
-    const m = 110; return { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) };
-  },
+  reset() { Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, dest: null, down: 0, lean: 0 }); shots.length = 0; },
+  spot() { const m = 110; return { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) }; },
   hit(b) {
     if (this.down) return false;
     this.hp = Math.max(0, this.hp - b.dmg); this.hitT = .07;
@@ -862,136 +904,42 @@ const graycen = {
     if (this.hp === 0) this.die();
     return true;
   },
-  die() { this.down = .001; shots.length = 0; this.aim = null; bossDefeated('vibe'); },
+  die() { this.down = .001; bossDefeated('vibe'); },
   kill() { if (!this.down) { this.hp = 0; this.die(); } },
-  // a ring of notes with even gaps; each ring is turned half a step so the gaps move
-  ring() {
-    const n = this.enraged ? VB.burst.enragedNotes : VB.burst.notes, sp = VB.burst.speed;
-    for (let i = 0; i < n; i++) {
-      const a = this.ringOff + i * TAU / n;
-      shots.push({ x: this.x, y: this.y - 60 * this.scale, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 7, k: i % 3, rot: a });
-    }
-    this.ringOff += Math.PI / n;
-  },
+  // no attacks yet: he just walks from spot to spot
   update(dt) {
     this.hitT -= dt;
-    for (let i = this.ghosts.length - 1; i >= 0; i--) if ((this.ghosts[i].t -= dt) <= 0) this.ghosts.splice(i, 1);
     if (this.down) { this.down += dt; return; }
-    if (!this.enraged && this.hp <= this.maxHp * VB.enrage) {
-      this.enraged = true; shake = .25;
-      pops.push({ x: this.x, y: this.y - 190, t: 1.2, txt: 'VIBE SHIFT!', col: '#ff5fd2' });
-    }
-    this.st += dt; const st = this.st, D = VB.dash;
-    switch (this.state) {
-      case 'strut': {
-        if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
-        const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
-        this.x += dx / d * VB.walkSpeed * dt; this.y += dy / d * VB.walkSpeed * dt; this.lean = clamp(dx / d, -1, 1) * .5;
-        this.spin = Math.max(0, this.spin - dt * 2) % 1;
-        // when enraged he also fires single "finger gun" notes at the player while strutting
-        if (this.enraged && (this.shotT -= dt) <= 0) {
-          this.shotT = VB.fingerGun;
-          const a = Math.atan2(player.y - (this.y - 50), player.x - this.x);
-          shots.push({ x: this.x, y: this.y - 50, vx: Math.cos(a) * VB.burst.speed * 1.3, vy: Math.sin(a) * VB.burst.speed * 1.3, r: 7, k: 2, rot: a });
-        }
-        if ((this.strutT -= dt) <= 0) { this.set(this.next === 'burst' ? 'windup' : 'aim'); this.dashN = 0; this.next = this.next === 'burst' ? 'dash' : 'burst'; }
-        break;
-      }
-      case 'windup':   // spins up
-        this.spin = (this.spin + dt * (2 + st * 6)) % 1;
-        if (st >= VB.burst.windup) { this.ringN = 0; this.ringOff = Math.random() * TAU; this.set('burst'); }
-        break;
-      case 'burst':
-        this.spin = (this.spin + dt * 5) % 1;
-        if (st >= this.ringN * VB.burst.gap) { this.ring(); this.ringN++; shake = Math.max(shake, .08); }
-        if (this.ringN >= VB.burst.rings) { this.strutT = VB.strut[0] + Math.random() * (VB.strut[1] - VB.strut[0]) * (this.enraged ? .6 : 1); this.set('strut'); }
-        break;
-      case 'aim': {   // red line to where he'll dash; follows the player, then locks for the last part
-        if (st < D.aim * .65 || !this.aim) {
-          const a = Math.atan2(player.y - this.y, player.x - this.x);
-          const len = Math.hypot(player.x - this.x, player.y - this.y) + D.overshoot;
-          const tx = clamp(this.x + Math.cos(a) * len, W + 40, A.w - W - 40), ty = clamp(this.y + Math.sin(a) * len, W + 70, A.h - W - 20);
-          this.aim = { x: tx, y: ty };
-        }
-        this.lean = clamp((this.aim.x - this.x) / 200, -1, 1) * .7;
-        if (st >= D.aim) { this.from = { x: this.x, y: this.y }; this.set('dash'); }
-        break;
-      }
-      case 'dash': {
-        const dx = this.aim.x - this.x, dy = this.aim.y - this.y, d = Math.hypot(dx, dy), step = D.speed * dt;
-        if ((this.ghostT -= dt) <= 0) { this.ghostT = .025; this.ghosts.push({ x: this.x, y: this.y, t: .25, lean: this.lean }); }
-        if (d <= step) { this.x = this.aim.x; this.y = this.aim.y; this.aim = null; this.dashN++; this.set(this.dashN < D.count ? 'pause' : 'strut'); this.strutT = VB.strut[0]; shake = Math.max(shake, .12); }
-        else { this.x += dx / d * step; this.y += dy / d * step; }
-        const px = player.x - this.x, py = player.y - (this.y - 40 * this.scale);
-        if (Math.hypot(px, py) < 26 + player.r && !player.dead) player.hurt(D.damage);
-        break;
-      }
-      case 'pause':
-        if (st >= D.pause) this.set('aim');
-        break;
-    }
-    if (this.state !== 'dash') {
-      const by = this.y - 30 * this.scale, dx = player.x - this.x, dy = player.y - by, d = Math.hypot(dx, dy), min = 22 * this.scale + player.r;
-      if (d < min && d > 0) { player.x = this.x + dx / d * min; player.y = by + dy / d * min; }
-    }
+    if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
+    const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
+    this.x += dx / d * VB.walkSpeed * dt; this.y += dy / d * VB.walkSpeed * dt; this.lean = clamp(dx / d, -1, 1) * .5;
+    const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
+    if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
   },
-  drawMarker() {
-    if (this.state !== 'aim' || !this.aim) return;
-    const k = clamp(this.st / VB.dash.aim), locked = this.st >= VB.dash.aim * .65;
-    ctx.save(); ctx.strokeStyle = locked ? '#ff3b6b' : `rgba(255,95,210,${.35 + k * .4})`; ctx.lineWidth = locked ? 4 : 2;
-    ctx.setLineDash([12, 10]); ctx.lineDashOffset = -now * 60;
-    ctx.beginPath(); ctx.moveTo(this.x, this.y - 20); ctx.lineTo(this.aim.x, this.aim.y - 20); ctx.stroke();
-    ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(this.aim.x, this.aim.y, 26 * (1.4 - k * .4), 12 * (1.4 - k * .4), 0, 0, TAU); ctx.stroke();
-    ctx.restore();
-  },
+  drawMarker() {},
   draw() {
     const { x, y, scale: s } = this, fade = this.down ? clamp(1 - this.down / 1.5) : 1;
-    for (const g of this.ghosts) {
-      ctx.save(); ctx.globalAlpha = g.t / .25 * .35 * fade; ctx.translate(g.x, g.y); ctx.rotate(g.lean * .3);
-      drawGraycen(ctx, 0, 0, s, now, 1); ctx.restore();
-    }
     ctx.save(); ctx.globalAlpha = fade;
     ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 10 * s, 0, 0, TAU); ctx.fill();
-    if (!this.down) {   // neon vibe rings at his feet
-      ctx.strokeStyle = this.enraged ? '#ff5fd2aa' : '#b07bffaa'; ctx.lineWidth = 2.5;
-      for (let i = 0; i < 2; i++) { const a = now * 2 + i * Math.PI; ctx.beginPath(); ctx.ellipse(x, y, (44 + i * 8) * s, (13 + i * 2) * s, 0, a, a + 1.8); ctx.stroke(); }
-    }
-    ctx.translate(x, y); ctx.rotate(this.state === 'dash' || this.state === 'aim' ? this.lean * .3 : this.lean * .08);
-    drawGraycen(ctx, 0, 0, s, now, this.hitT, this.spin);
+    ctx.translate(x, y); ctx.rotate(this.lean * .06);
+    drawGraycen(ctx, 0, 0, s, now, this.hitT, 0, VB.pose);
     ctx.restore();
   },
   drawHud() {
     const bw = 560, bx = (A.w - bw) / 2, by = 54;
-    txt('GRAYCEN PHASE 1, THE VIBE ASSASSIN', A.w / 2, by - 8, { fill: '#ffd9f4' });
+    txt('GRAYCEN PHASE 1, THE VIBE ASSASSIN', A.w / 2, by - 8, { fill: '#f1e6d6' });
     ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
-    ctx.fillStyle = '#4a1f5a'; ctx.fillRect(bx, by, bw, 10);
-    ctx.fillStyle = this.enraged ? '#ff5fd2' : '#b07bff'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
-    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * VB.enrage - 1, by, 2, 10);
-    const banner = this.down && this.down < 2.5 ? ['VIBE CHECKED', '#ffc94a'] : player.dead ? ['ASSASSINATED', '#ff6b5a'] : null;
+    ctx.fillStyle = '#4a1a1e'; ctx.fillRect(bx, by, bw, 10);
+    ctx.fillStyle = '#e8434f'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    const banner = this.down && this.down < 2.5 ? ['TARGET DOWN', '#ffc94a'] : player.dead ? ['ASSASSINATED', '#ff6b5a'] : null;
     if (banner) {
       ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
       txt(banner[0], A.w / 2, A.h / 2 + 15, { font: '700 44px Silkscreen, monospace', fill: banner[1] });
     }
   }
 };
-function updateShots(dt) {
-  for (let i = shots.length - 1; i >= 0; i--) {
-    const s = shots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
-    if (s.x < W || s.x > A.w - W || s.y < W || s.y > A.h - W) { shots.splice(i, 1); continue; }
-    if (!player.dead && Math.hypot(player.x - s.x, player.y - 10 - s.y) < s.r + player.r * .7) { player.hurt(VB.shotDamage); shots.splice(i, 1); }
-  }
-}
-function drawShots() {
-  const cols = ['#ff5fd2', '#b07bff', '#ffc94a'];
-  for (const s of shots) {
-    ctx.save(); ctx.translate(s.x, s.y);
-    ctx.fillStyle = cols[s.k] + '44'; ctx.beginPath(); ctx.arc(0, 0, s.r + 5, 0, TAU); ctx.fill();
-    ctx.fillStyle = cols[s.k]; ctx.beginPath(); ctx.ellipse(-1, 2, s.r * .85, s.r * .65, -.4, 0, TAU); ctx.fill();
-    ctx.fillRect(s.r * .45, -s.r * 1.6, 2.5, s.r * 1.8);
-    ctx.beginPath(); ctx.moveTo(s.r * .45 + 2.5, -s.r * 1.6); ctx.quadraticCurveTo(s.r * 1.4, -s.r, s.r * 1.1, -s.r * .3); ctx.lineTo(s.r * .45 + 2.5, -s.r * .9); ctx.fill();
-    ctx.restore();
-  }
-}
+function updateShots() {}
+function drawShots() {}
 
 const waves = [], splash = [], ripples = [];
 let shake = 0;
@@ -1465,47 +1413,45 @@ function drawTideIntro() {
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
   txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
 }
-// intro card for Graycen: night club, spotlights, disco sparkle
+// intro card for Graycen: night rooftop over the city, a sniper's red laser
 function drawVibeIntro() {
   const t = introT;
-  ctx.fillStyle = '#0d0612'; ctx.fillRect(0, 0, A.w, A.h);
-  const glow = ctx.createRadialGradient(330, 300, 20, 330, 300, 520);
-  glow.addColorStop(0, '#4a1f5a'); glow.addColorStop(1, '#0d061200');
-  ctx.fillStyle = glow; ctx.fillRect(0, 0, A.w, A.h);
-  // sweeping spotlights
-  for (let i = 0; i < 4; i++) {
-    const a = Math.sin(t * 1.3 + i * 1.7) * .5, x0 = 120 + i * 240;
-    ctx.save(); ctx.globalAlpha = .16; ctx.fillStyle = ['#ff5fd2', '#5ff0ff', '#b07bff', '#ffc94a'][i];
-    ctx.translate(x0, -20); ctx.rotate(a); poly(ctx, [-8, 0, 8, 0, 130, 700, -130, 700]); ctx.restore();
+  const sky = ctx.createLinearGradient(0, 0, 0, A.h);
+  sky.addColorStop(0, '#07090f'); sky.addColorStop(.7, '#1a1f2e'); sky.addColorStop(1, '#2a2230');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, A.w, A.h);
+  ctx.fillStyle = '#e9e4d6'; ctx.beginPath(); ctx.arc(820, 110, 46, 0, TAU); ctx.fill();          // moon
+  ctx.fillStyle = '#07090f'; ctx.beginPath(); ctx.arc(838, 100, 42, 0, TAU); ctx.fill();
+  // city skyline, two layers, with a few lit windows
+  let sd = 5; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+  for (const [col, base, hMax, win] of [['#141824', 470, 220, '#3a3f55'], ['#0c0f17', 520, 170, '#c9a24a']]) {
+    for (let x = -20; x < A.w; ) {
+      const w = 40 + rnd() * 70, h = 60 + rnd() * hMax;
+      ctx.fillStyle = col; ctx.fillRect(x, base - h, w, h + 100);
+      ctx.fillStyle = win;
+      for (let wy = base - h + 10; wy < base - 10; wy += 16) for (let wx = x + 6; wx < x + w - 8; wx += 12) if (rnd() < .18) ctx.fillRect(wx, wy, 5, 7);
+      x += w + 4;
+    }
   }
-  // dance floor
-  for (let y = 0; y < 3; y++) for (let x = 0; x < 20; x++) {
-    const on = ((x + y + Math.floor(t * 4)) % 3) === 0;
-    ctx.fillStyle = on ? ['#ff5fd2', '#b07bff', '#5ff0ff'][(x + y) % 3] + '99' : '#1c0f24';
-    ctx.fillRect(x * 48 + 1, 528 + y * 24 + 1, 46, 22);
-  }
-  // disco ball sparkles
-  ctx.fillStyle = '#fff';
-  for (let i = 0; i < 40; i++) {
-    const px = (i * 173.3 + t * 40) % A.w, py = (i * 97.1) % 480, tw = .5 + .5 * Math.sin(t * 6 + i);
-    ctx.globalAlpha = tw * .8; ctx.fillRect(px, py, 2 + (i % 2), 2 + (i % 2));
-  }
-  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#1b1d24'; ctx.fillRect(0, 540, A.w, 60);                                     // rooftop ledge
+  ctx.fillStyle = '#2a2d36'; ctx.fillRect(0, 540, A.w, 6);
+  // red laser sight sweeping in from the right
+  const la = Math.sin(t * 1.6) * .15;
+  ctx.save(); ctx.strokeStyle = '#ff2a3a'; ctx.globalAlpha = .55; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(A.w, 200); ctx.lineTo(330 + Math.cos(la) * 40, 200 + Math.sin(la) * 300); ctx.stroke(); ctx.restore();
   const shake = t > 1.25 && t < 1.55 ? (1.55 - t) * 30 : 0;
   ctx.save(); ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
-  // Graycen slides in from the left with a spin
   const k = easeOut(clamp((t - .3) / .9));
-  drawGraycen(ctx, 330 - (1 - k) * 600, 585, 2.55, t * 1.3, 0, (1 - k) * 2);
+  drawGraycen(ctx, 330 - (1 - k) * 600, 585, 2.55, t * 1.3, 0, 0, 'sniperShoulder');
   const slide = easeOut(clamp((t - 1.1) / .35));
   if (slide > 0) {
     ctx.fillStyle = '#000b'; poly(ctx, [520 + (1 - slide) * 500, 330, A.w, 300, A.w, 460, 480 + (1 - slide) * 500, 480]);
-    ctx.fillStyle = '#ff5fd2'; poly(ctx, [520 + (1 - slide) * 500, 326, A.w, 296, A.w, 302, 520 + (1 - slide) * 500, 332]);
+    ctx.fillStyle = '#e8434f'; poly(ctx, [520 + (1 - slide) * 500, 326, A.w, 296, A.w, 302, 520 + (1 - slide) * 500, 332]);
     const big = { font: '700 70px Silkscreen, monospace', align: 'left' }, nx = 548 + (1 - slide) * 500;
     txt('GRAYCEN', nx + 4, 404, { ...big, fill: '#1a0d05' });
     txt('GRAYCEN', nx, 400, { ...big, fill: '#ffc94a' });
     txt('PHASE 1', nx + 2, 432, { font: '700 16px Silkscreen, monospace', align: 'left', fill: '#ffffffaa' });
     const sub = 'THE VIBE ASSASSIN', n = clamp((t - 1.7) * 16, 0, sub.length) | 0;
-    if (n) txt(sub.slice(0, n), 552, 462, { font: '700 24px Silkscreen, monospace', align: 'left', fill: '#ff9ae6', glow: '#ff5fd2' });
+    if (n) txt(sub.slice(0, n), 552, 462, { font: '700 24px Silkscreen, monospace', align: 'left', fill: '#ff8a8a', glow: '#e8434f' });
   }
   ctx.restore();
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
@@ -1546,7 +1492,7 @@ const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
 // Every boss: an entity (reset/update/draw/drawMarker/drawHud/hit/kill, cx/cy/r, y, airborne, down), a room, an intro.
 const BOSSES = {
   tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
-  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['255,95,210', '#ff9ae6'] }
+  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] }
 };
 let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
 const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
