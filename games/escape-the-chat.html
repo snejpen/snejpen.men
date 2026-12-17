@@ -106,7 +106,7 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
+  run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', nispy: 'Nispy, The Chef' } },
   // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
   vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
     pistol: { aim: .55, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
@@ -117,6 +117,10 @@ const CFG = {
     volley: { at: .66, lanes: 8, aim: 2.0, fire: .3, gap: .45, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
+  // Nispy, The Chef: boss 3. Only his room and intro so far, no moves yet. He's a preview: reached from the boss select
+  // console, not part of a full run and not timed (add him to run.bosses and ETC_BOSSES once he can fight).
+  nispy: { x: 480, y: 250, scale: .8 },
+  preview: ['nispy'],
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -474,6 +478,40 @@ const ROOMS = {
         f.strokeStyle = '#3a2c1f'; f.lineWidth = 2; f.beginPath(); f.moveTo(x + 3, y + 3); f.lineTo(x + 35, y + 31); f.moveTo(x + 35, y + 3); f.lineTo(x + 3, y + 31); f.stroke();
       }
       f.fillStyle = '#e8434f18'; f.fillRect(W, A.h / 2 - 2, A.w - 2 * W, 4);   // floor marking
+    }
+  }),
+  nispy: makeRoom({
+    // restaurant kitchen: red quarry tiles, steel walls, warm light off the stoves, steel counters along the top wall
+    seed: 31, grout: '#1c1210', tiles: ['#5a2a20', '#622f24', '#552719', '#5e2c22'], wall: '#3d434b', brick: '#58606a', light: '#ff9a3c', torches: corners,
+    extra: (f, rnd) => {
+      const steel = (x, y, w, h) => {
+        f.fillStyle = '#0006'; f.fillRect(x + 4, y + h, w, 8);
+        f.fillStyle = '#8d96a1'; f.fillRect(x, y, w, h); f.fillStyle = '#b9c1ca'; f.fillRect(x, y, w, 4); f.fillStyle = '#6c747e'; f.fillRect(x, y + h - 4, w, 4);
+      };
+      // prep counter, top left: cutting board, a pot, a few onions
+      steel(W + 10, W + 6, 230, 46);
+      f.fillStyle = '#a8794a'; f.fillRect(W + 30, W + 14, 70, 28); f.fillStyle = '#c4935c'; f.fillRect(W + 30, W + 14, 70, 3);
+      f.fillStyle = '#e9e1cf'; for (const [x, y] of [[W + 50, W + 26], [W + 62, W + 30], [W + 78, W + 24]]) { f.beginPath(); f.arc(x, y, 4, 0, TAU); f.fill(); }
+      f.fillStyle = '#2b2e33'; f.beginPath(); f.arc(W + 170, W + 28, 17, 0, TAU); f.fill(); f.fillStyle = '#4a5058'; f.beginPath(); f.arc(W + 170, W + 28, 13, 0, TAU); f.fill();
+      f.fillStyle = '#c9a04a'; f.beginPath(); f.arc(W + 170, W + 28, 10, 0, TAU); f.fill();
+      // range, top right: six burners with a little flame each
+      steel(A.w - W - 250, W + 6, 240, 46);
+      for (let i = 0; i < 6; i++) {
+        const bx = A.w - W - 228 + i * 39, by = W + 29;
+        f.fillStyle = '#1d1f23'; f.beginPath(); f.arc(bx, by, 14, 0, TAU); f.fill();
+        f.strokeStyle = '#3a3e45'; f.lineWidth = 2; f.beginPath(); f.arc(bx, by, 9, 0, TAU); f.stroke();
+        if (i % 2 === 0) { f.fillStyle = '#ff8a2a88'; f.beginPath(); f.arc(bx, by, 7, 0, TAU); f.fill(); f.fillStyle = '#5ab4ff99'; f.beginPath(); f.arc(bx, by, 4, 0, TAU); f.fill(); }
+      }
+      // rubber mats in front of the counters, a floor drain, a few flour and sauce spills
+      f.fillStyle = '#16171a'; f.fillRect(W + 20, W + 64, 200, 26); f.fillRect(A.w - W - 240, W + 64, 220, 26);
+      f.fillStyle = '#26282d'; for (let x = W + 26; x < W + 216; x += 10) f.fillRect(x, W + 68, 5, 18);
+      for (let x = A.w - W - 234; x < A.w - W - 24; x += 10) f.fillRect(x, W + 68, 5, 18);
+      const dx = A.w / 2, dy = A.h - W - 70;
+      f.fillStyle = '#1a1c20'; f.fillRect(dx - 18, dy - 18, 36, 36); f.fillStyle = '#5b626c'; for (let i = -2; i <= 2; i++) f.fillRect(dx + i * 7 - 1.5, dy - 14, 3, 28);
+      for (let i = 0; i < 6; i++) {
+        const x = 120 + rnd() * 720, y = 200 + rnd() * 300, r = 10 + rnd() * 18;
+        f.fillStyle = i % 2 ? '#e8e0cc22' : '#8a1a1022'; f.beginPath(); f.ellipse(x, y, r, r * .55, rnd() * 3, 0, TAU); f.fill();
+      }
     }
   })
 };
@@ -937,6 +975,247 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
     c.fillStyle = '#d9b45a'; c.fillRect(-12.5, hy - 7, 25, 1.5);
     const gl = (t * .6) % 3;
     if (gl < .35 && !F) { c.save(); c.globalAlpha = .8; c.fillStyle = '#fff'; const gx = -11 + gl / .35 * 22; poly(c, [gx, hy - 5, gx + 2.5, hy - 5, gx - 1, hy, gx - 3.5, hy]); c.restore(); }
+  }
+  c.restore();
+}
+
+// ---------- Nispy, The Chef (boss 3, no moves yet) ----------
+// Front view, feet at origin, ~180 units tall (a bit shorter and less lanky than Graycen), painted style like Graycen.
+// Backwards dark cap with the snapback strap over the forehead, short trimmed beard, dark grey chef jacket with short sleeves,
+// black arm sleeves, a black watch on the left wrist, black trousers and kitchen shoes, a chef's knife (gyuto).
+// opt (the defaults are the look that was picked): { build: 'lean'|'medium'|'broad', jacket: 'slate'|'charcoal',
+//   beard: 'chin'|'stubble'|'trim'|'full', hair: 'little'|'more' }
+// pose: 'cross' (arms crossed, knife up), 'low' (knife held low), 'raise' (knife raised to chop), 'point' (knife pointed out, hand on hip)
+const NISPY_JACKETS = {
+  slate: ['#323840', '#505a65', '#67717d'],
+  charcoal: ['#26282d', '#3d4047', '#52555d']
+};
+function drawNispy(c, x, y, s, t, flash = 0, spin = 0, pose = 'cross', opt = {}) {
+  const { build = 'lean', jacket: jk = 'charcoal', beard: bs = 'chin', hair = 'little' } = opt;
+  const W = { lean: 21, medium: 25, broad: 29 }[build], LW = { lean: 10.5, medium: 12.5, broad: 14.5 }[build];
+  const sx = Math.cos(spin * TAU), back = sx < 0, F = flash > 0;
+  c.save(); c.translate(x, y); c.scale(s * Math.max(.12, Math.abs(sx)) * (back ? -1 : 1), s);
+  c.lineJoin = c.lineCap = 'round';
+  const sway = Math.sin(t * 3) * 1.2, bob = Math.abs(Math.sin(t * 3)) * 1.2;
+  const grad = (x0, x1, a, b, d) => { if (F) return '#ffffff'; const g = c.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, a); g.addColorStop(.5, b); g.addColorStop(1, d); return g; };
+  const JC = NISPY_JACKETS[jk];
+  const coat = (x0, x1) => grad(x0, x1, JC[0], JC[1], JC[2]);
+  const blk = (x0, x1) => grad(x0, x1, '#0c0c0f', '#1f2025', '#2e2f35');
+  const skin = (x0, x1) => F ? '#ffe2d0' : grad(x0, x1, '#c98a6c', '#ebb397', '#ffd8c2');
+  const shape = (fill, path, outline = '#15171b', hi = '#ffffff38') => {
+    if (outline && !F) { path(); c.strokeStyle = outline; c.lineWidth = 2; c.stroke(); }
+    path(); c.fillStyle = fill; c.fill();
+    if (!F && hi) { c.save(); path(); c.clip(); c.translate(-2.5, 2.5); path(); c.strokeStyle = hi; c.lineWidth = 2.5; c.stroke(); c.restore(); }
+  };
+  const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.stroke(); };
+  const fillPath = (col, pts) => { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]); c.closePath(); c.fill(); };
+
+  // kitchen shoes: black, rounded, a little chunky
+  for (const d of [-1, 1]) {
+    const fx = d * (LW * .65);
+    shape(F ? '#fff' : '#16171a', () => { c.beginPath(); c.moveTo(fx - 8, -1); c.quadraticCurveTo(fx - 9, -11, fx - 2, -12); c.lineTo(fx + 3, -11.5); c.quadraticCurveTo(fx + d * 11, -9, fx + d * 11, -1); c.closePath(); }, '#000', '#ffffff30');
+    if (!F) { c.fillStyle = '#2b2c31'; c.fillRect(fx - 9, -3, 20, 3); }
+  }
+  // black trousers
+  for (const d of [-1, 1]) {
+    shape(blk(d * 1, d * (LW + 1)), () => {
+      c.beginPath(); c.moveTo(d * 1.5, -80); c.lineTo(d * LW, -80);
+      c.quadraticCurveTo(d * (LW + .5), -45, d * (LW + .5), -10); c.lineTo(d * 2.5, -10); c.quadraticCurveTo(d * 2, -45, d * 1.5, -80); c.closePath();
+    }, '#000', '#ffffff22');
+  }
+  // chef jacket: hangs to the hips, mandarin collar, cross-over front
+  const jt = -138 + bob, hem = jt + 72;   // shorter legs and torso than Graycen: ~180 units tall
+  const body = () => {
+    c.beginPath(); c.moveTo(-9, jt); c.quadraticCurveTo(-W + 3, jt, -W, jt + 7);
+    c.quadraticCurveTo(-W + 2, jt + 44, -W + 5, hem); c.quadraticCurveTo(0, hem + 4, W - 5, hem);
+    c.quadraticCurveTo(W - 2, jt + 44, W, jt + 7); c.quadraticCurveTo(W - 3, jt, 9, jt); c.closePath();
+  };
+  shape(coat(-W, W), body);
+  if (!F) {
+    const seam = '#1f242a', stitch = JC[2] + 'cc';
+    // side panels, a touch lighter
+    c.save(); body(); c.clip();
+    for (const d of [-1, 1]) { c.fillStyle = '#ffffff10'; c.beginPath(); c.moveTo(d * (W - 7), jt + 22); c.lineTo(d * W, jt + 22); c.lineTo(d * W, hem + 4); c.lineTo(d * (W - 9), hem + 4); c.closePath(); c.fill(); }
+    c.restore();
+    for (const d of [-1, 1]) line(seam, 1, [d * (W - 7), jt + 22, d * (W - 8), jt + 54, d * (W - 9), hem]);
+  }
+  if (!back) {
+    c.fillStyle = F ? '#666' : '#0d0d10';                                   // black undershirt at the throat
+    c.beginPath(); c.moveTo(-6, jt - 3); c.lineTo(6, jt - 3); c.lineTo(1, jt + 7); c.closePath(); c.fill();
+    if (!F) {
+      // the cross-over flap: from the left of the collar, sweeping across to the right, then straight down
+      line('#1c2026', 1.6, [-3, jt + 3, 4, jt + 9, 7, jt + 18]);
+      line('#1c2026', 1.6, [7, jt + 18, 7.6, jt + 50, 7, hem + 1]);
+      c.setLineDash([2, 2]);
+      line(JC[2], .9, [-1, jt + 6, 5, jt + 11, 9.5, jt + 19]);
+      line(JC[2], .9, [9.5, jt + 19, 10, jt + 50, 9.5, hem]);
+      c.setLineDash([]);
+    }
+    // mandarin collar, both halves, with a light stitch along the top
+    for (const d of [-1, 1]) {
+      shape(coat(-9, 9), () => { c.beginPath(); c.moveTo(d * 2, jt - 5); c.lineTo(d * 9.5, jt - 4); c.lineTo(d * 10.5, jt + 3); c.lineTo(d * 3, jt + 4); c.closePath(); }, '#15171b', null);
+      if (!F) line(JC[2], .8, [d * 3, jt - 3.8, d * 6, jt - 3.4, d * 9.2, jt - 2.8]);
+    }
+  } else if (!F) line('#1f242a', 1.2, [0, jt + 8, .4, jt + 46, 0, hem + 2]);
+
+  // arms: short jacket sleeve over the shoulder, then the black arm sleeve down to the wrist
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const arm = (d, ex, ey, hx, hy, watch = false) => {
+    const sx0 = d * (W - 2), sy0 = jt + 8;
+    const path = () => { c.beginPath(); c.moveTo(sx0, sy0); c.lineTo(ex, ey); c.lineTo(hx, hy); };
+    path(); c.strokeStyle = F ? '#ddd' : '#000'; c.lineWidth = 11; c.stroke();
+    path(); c.strokeStyle = blk(Math.min(sx0, hx) - 4, Math.max(sx0, hx) + 4); c.lineWidth = 8.5; c.stroke();
+    if (!F) { c.save(); c.translate(-1.2 * d, -1.2); path(); c.strokeStyle = '#ffffff22'; c.lineWidth = 2; c.stroke(); c.restore(); }
+    // short sleeve: covers the top 60% of the upper arm, wider than the arm
+    const mx = lerp(sx0, ex, .6), my = lerp(sy0, ey, .6);
+    const ux = (mx - sx0) / Math.hypot(mx - sx0, my - sy0), uy = (my - sy0) / Math.hypot(mx - sx0, my - sy0);
+    let nx = -uy, ny = ux; if (nx * d < 0) { nx = -nx; ny = -ny; }
+    const sp = () => {
+      const bx = sx0 - ux * 3, by = sy0 - uy * 3;
+      c.beginPath(); c.moveTo(bx - nx * 5.5, by - ny * 5.5);
+      c.quadraticCurveTo(bx + nx * 2 - ux * 6, by + ny * 2 - uy * 6, bx + nx * 7, by + ny * 7);
+      c.lineTo(mx + nx * 7.5, my + ny * 7.5); c.lineTo(mx - nx * 6.5, my - ny * 6.5); c.closePath();
+    };
+    shape(coat(Math.min(sx0, mx) - 8, Math.max(sx0, mx) + 8), sp, '#15171b', '#ffffff28');
+    if (!F) line(JC[2] + 'aa', .9, [mx + nx * 6 - ux * 2, my + ny * 6 - uy * 2, mx - ux * 2, my - uy * 2, mx - nx * 5 - ux * 2, my - ny * 5 - uy * 2]);   // sleeve hem stitch
+    if (watch) {   // black watch, just above the hand
+      const wx = lerp(ex, hx, .76), wy = lerp(ey, hy, .76), a = Math.atan2(hy - ey, hx - ex);
+      c.save(); c.translate(wx, wy); c.rotate(a);
+      c.fillStyle = F ? '#999' : '#0a0a0c'; c.fillRect(-2, -5.2, 4, 10.4);
+      c.fillStyle = F ? '#bbb' : '#2d2e33'; c.beginPath(); c.arc(0, d > 0 ? -4.5 : 4.5, 3.6, 0, TAU); c.fill();
+      c.fillStyle = F ? '#eee' : '#5b5d66'; c.beginPath(); c.arc(0, d > 0 ? -4.5 : 4.5, 2.4, 0, TAU); c.fill();
+      if (!F) { c.fillStyle = '#c8ccd4'; c.fillRect(-.3, (d > 0 ? -4.5 : 4.5) - 1.8, .7, 1.8); }
+      c.restore();
+    }
+  };
+  const hand = (hx, hy, r = 4.6) => { c.fillStyle = skin(hx - r, hx + r); c.beginPath(); c.ellipse(hx, hy, r, r * 1.1, 0, 0, TAU); c.fill(); };
+  const knife = (hx, hy, a) => {   // gyuto: dark wooden handle, long steel blade with a straight spine, grip at (hx, hy)
+    c.save(); c.translate(hx, hy); c.rotate(a);
+    c.fillStyle = F ? '#999' : '#3a2a20'; c.fillRect(-11, -2.4, 15, 4.8);
+    c.fillStyle = F ? '#aaa' : '#56402f'; c.fillRect(-11, -2.4, 15, 1.3);
+    c.fillStyle = F ? '#ccc' : '#1a1b1f'; c.fillRect(3.5, -2.8, 2.5, 5.6);
+    const bl = c.createLinearGradient(0, -3, 0, 5);
+    bl.addColorStop(0, F ? '#fff' : '#9aa1ab'); bl.addColorStop(.5, F ? '#fff' : '#e8ecf1'); bl.addColorStop(1, F ? '#fff' : '#c3c9d1');
+    c.fillStyle = bl; poly(c, [6, -2.6, 38, -2.6, 44, -1.6, 36, 2.8, 6, 5.4]);
+    if (!F) { c.fillStyle = '#ffffff'; c.fillRect(8, 3.6, 24, .9); c.fillStyle = '#7d848e'; c.fillRect(6, -2.6, 33, .7); }
+    c.restore();
+  };
+
+  if (pose === 'cross') {   // arms folded over the chest, right hand pokes out at the far side with the knife up
+    arm(-1, -W - 3, jt + 52, W + 2, jt + 46);
+    arm(1, W - 1, jt + 58, -W + 6, jt + 42, true);
+    hand(-W + 6, jt + 42, 5);
+    knife(W + 3, jt + 44, -1.1); hand(W + 3, jt + 46, 5);
+  } else if (pose === 'low') {
+    arm(1, W + 4, jt + 38, W + 6, jt + 66 + sway * .3, true); hand(W + 6, jt + 69 + sway * .3);
+    arm(-1, -W - 5, jt + 37, -W - 7, jt + 64 - sway * .3);
+    knife(-W - 7, jt + 66 - sway * .3, 1.95); hand(-W - 7, jt + 66 - sway * .3);
+  } else if (pose === 'raise') {
+    arm(1, W + 4, jt + 38, W + 6, jt + 66 + sway * .3, true); hand(W + 6, jt + 69 + sway * .3);
+    arm(-1, -W - 12, jt - 2, -W - 8, jt - 32);
+    knife(-W - 8, jt - 34, -1.35); hand(-W - 8, jt - 33);
+  } else if (pose === 'point') {
+    arm(1, W + 9, jt + 36, W - 1, jt + 58, true); hand(W - 1, jt + 58);
+    arm(-1, -W - 14, jt + 22, -W - 32, jt + 26 + sway * .4);
+    knife(-W - 32, jt + 26 + sway * .4, Math.PI); hand(-W - 32, jt + 26 + sway * .4);
+  }
+
+  // neck and head
+  const hy = jt - 20;
+  c.fillStyle = skin(-5, 5); c.fillRect(-4.5, jt - 9, 9, 8);
+  const hairCol = F ? '#a88a76' : '#3d2a1e', hairHi = F ? '#c2a694' : '#5a3f2c', capCol = F ? '#bbb' : '#24262b', capHi = F ? '#ddd' : '#3a3d45';
+  if (!back) {
+    // cap brim, pointing backwards: pokes out behind the head on his right
+    fillPath(F ? '#aaa' : '#1a1b1f', [-10, hy - 12, -15, hy - 12, -17, hy - 7, -17.5, hy + 1, -15.5, hy + 4, -13.5, hy + 1, -10, hy - 2]);
+    // ears
+    for (const d of [-1, 1]) { c.fillStyle = skin(d * 9, d * 14); c.beginPath(); c.ellipse(d * 10.6, hy + 1.5, 2.4, 3.8, 0, 0, TAU); c.fill(); }
+    // hair sticking out under the cap above the ears, flicking out a little
+    for (const d of [-1, 1]) {
+      if (hair === 'little') {   // just a few short wisps poking out under the cap behind the ears
+        fillPath(hairCol, [d * 10, hy - 7, d * 12.3, hy - 7.5, d * 12.6, hy - 4.5, d * 13.4, hy - 2, d * 12, hy - 3, d * 11, hy - 4.5, d * 10, hy - 5, d * 10, hy - 7]);
+        if (d > 0 && !F) line(hairCol, .9, [12.2, hy - 5, 14, hy - 4, 15.2, hy - 1.6]);   // one stray strand
+      } else {
+        fillPath(hairCol, [d * 8.5, hy - 9, d * 12.5, hy - 10, d * 13.8, hy - 5, d * 14.6, hy - 1, d * 13, hy + .5, d * 11.8, hy - 2.5, d * 10, hy - 3.5, d * 8.5, hy - 5, d * 8.5, hy - 9]);
+        if (!F) line(hairHi, .9, [d * 10, hy - 7, d * 12.5, hy - 5, d * 13.4, hy - 1.5]);
+      }
+    }
+    // face: a little fuller than Graycen's
+    shape(skin(-11, 11), () => { c.beginPath(); c.ellipse(0, hy + 1.5, 10.2, 13.2, 0, 0, TAU); }, null);
+    if (!F) {
+      const bc = '#3a271c';
+      // beard: short and trimmed, covering jaw, chin and the lower cheeks, joined to the moustache
+      const beardPath = (drop, cheek) => {
+        c.beginPath();
+        c.moveTo(-9.8, hy - 2);
+        c.quadraticCurveTo(-10.2, hy + 9, -3.5, hy + 14.6 + drop);
+        c.quadraticCurveTo(0, hy + 16.2 + drop, 3.5, hy + 14.6 + drop);
+        c.quadraticCurveTo(10.2, hy + 9, 9.8, hy - 2);
+        c.lineTo(8.6, hy - 2);
+        c.quadraticCurveTo(8, hy + 3 - cheek, 6, hy + 5.4);       // cheek line
+        c.quadraticCurveTo(3.5, hy + 3.4, 0, hy + 3.8);            // over the moustache
+        c.quadraticCurveTo(-3.5, hy + 3.4, -6, hy + 5.4);
+        c.quadraticCurveTo(-8, hy + 3 - cheek, -8.6, hy - 2);
+        c.closePath();
+      };
+      if (bs === 'chin') {
+        // light stubble low on the jaw only, not up the sides of the face
+        c.save(); c.globalAlpha = .32; c.fillStyle = bc;
+        c.beginPath(); c.moveTo(-9.4, hy + 5); c.quadraticCurveTo(-9.6, hy + 10, -3.5, hy + 14.6); c.quadraticCurveTo(0, hy + 16, 3.5, hy + 14.6);
+        c.quadraticCurveTo(9.6, hy + 10, 9.4, hy + 5); c.quadraticCurveTo(6, hy + 7, 4.5, hy + 9); c.lineTo(-4.5, hy + 9); c.quadraticCurveTo(-6, hy + 7, -9.4, hy + 5); c.fill();
+        // moustache: thin, over the top lip, running down past the mouth corners
+        c.globalAlpha = .78;
+        c.beginPath(); c.moveTo(-5.2, hy + 8.8); c.quadraticCurveTo(-4.6, hy + 4.6, 0, hy + 4.6); c.quadraticCurveTo(4.6, hy + 4.6, 5.2, hy + 8.8);
+        c.lineTo(4.2, hy + 9); c.quadraticCurveTo(3.4, hy + 6.4, 0, hy + 6.4); c.quadraticCurveTo(-3.4, hy + 6.4, -4.2, hy + 9); c.closePath(); c.fill();
+        // chin beard: short and a bit patchy, from under the lip down over the chin and just under the jaw
+        c.globalAlpha = .7;
+        c.beginPath(); c.moveTo(-5.4, hy + 8.6); c.quadraticCurveTo(-6.6, hy + 12, -4.2, hy + 14.8); c.quadraticCurveTo(0, hy + 16.8, 4.2, hy + 14.8);
+        c.quadraticCurveTo(6.6, hy + 12, 5.4, hy + 8.6); c.quadraticCurveTo(3.4, hy + 10.6, 1.2, hy + 10.2); c.lineTo(-1.2, hy + 10.2); c.quadraticCurveTo(-3.4, hy + 10.6, -5.4, hy + 8.6); c.fill();
+        c.globalAlpha = .35; c.beginPath(); c.ellipse(0, hy + 13.4, 3.6, 2.4, 0, 0, TAU); c.fill();   // denser at the chin
+        c.restore();
+      } else if (bs === 'stubble') {
+        c.save(); c.globalAlpha = .68; c.fillStyle = bc; beardPath(0, 0); c.fill();
+        c.globalAlpha = .45;                                       // darker chin and moustache
+        c.beginPath(); c.ellipse(0, hy + 12, 5, 3.6, 0, 0, TAU); c.fill();
+        c.beginPath(); c.ellipse(0, hy + 5.4, 5.4, 1.8, 0, 0, TAU); c.fill();
+        c.restore();
+      } else {
+        c.fillStyle = bc; beardPath(bs === 'full' ? 2.5 : 0, bs === 'full' ? 2 : 0); c.fill();
+        if (bs === 'full') { line('#4c3426', .9, [-6, hy + 9, -4, hy + 13, -1, hy + 15]); line('#4c3426', .9, [6, hy + 9, 4, hy + 13, 1, hy + 15]); }
+        else line('#4a3224', .8, [-7.5, hy + 6, -6, hy + 11, -3, hy + 13.5]);
+      }
+      // mouth: a closed-lip smirk, one corner up
+      c.fillStyle = '#c98473'; c.beginPath(); c.moveTo(-3.6, hy + 7.6); c.quadraticCurveTo(0, hy + 8.4, 4, hy + 6.8); c.quadraticCurveTo(.5, hy + 10, -3.6, hy + 7.6); c.fill();
+      line('#5a2e24', .9, [-3.8, hy + 7.4, 0, hy + 8.2, 4.2, hy + 6.6]);
+      // nose
+      line('#b8765c', .9, [1, hy - 1, 2.2, hy + 3, .8, hy + 4.2]);
+      c.fillStyle = '#b8765c'; c.fillRect(-1.8, hy + 3.8, 1.2, .8);
+      // smiling, slightly squinted eyes with a crease under each
+      for (const d of [-1, 1]) {
+        c.fillStyle = '#fff4ee'; c.beginPath(); c.ellipse(d * 4.2, hy - 1.5, 2.1, .95, 0, 0, TAU); c.fill();
+        c.fillStyle = '#2b1d14'; c.beginPath(); c.ellipse(d * 4.2 + .3, hy - 1.5, 1.05, .95, 0, 0, TAU); c.fill();
+        line('#4a2e22', .9, [d * 2, hy - 1.6, d * 4.2, hy - 3, d * 6.4, hy - 1.8]);   // upper lid
+        c.fillStyle = '#fff'; c.fillRect(d * 4.2 + .5, hy - 2.3, .6, .6);
+        line('#b8765c', .7, [d * 2.6, hy - .2, d * 4.2, hy + .6, d * 6, hy - .3]);
+        line('#3a271c', 1.4, [d * 2, hy - 5, d * 4.4, hy - 5.8, d * 7, hy - 4.6]);   // brows
+      }
+    }
+    // cap, worn backwards: the crown sits snug, the snapback strap crosses the forehead
+    shape(F ? '#ccc' : capCol, () => {
+      c.beginPath(); c.moveTo(-11.8, hy - 5.5); c.quadraticCurveTo(-13.2, hy - 19, 0, hy - 20.5); c.quadraticCurveTo(13.2, hy - 19, 11.8, hy - 5.5);
+      c.quadraticCurveTo(0, hy - 9.5, -11.6, hy - 6); c.closePath();
+    }, '#0c0d10', '#ffffff20');
+    if (!F) {
+      line(capHi, 1, [-7, hy - 17.5, 0, hy - 19.3, 7, hy - 17.5]);            // panel seam highlight
+      line('#15161a', .8, [0, hy - 20.2, .3, hy - 17, 0, hy - 13.4]);
+      fillPath(hairCol, [-5, hy - 7.7, -4.5, hy - 13, 0, hy - 13.5, 4.5, hy - 13, 5, hy - 7.7, 0, hy - 8.3, -5, hy - 7.7]);   // opening above the strap shows hair
+      c.fillStyle = '#0e0f12'; c.beginPath(); c.moveTo(-6.5, hy - 8.4); c.quadraticCurveTo(0, hy - 10, 6.5, hy - 8.4); c.lineTo(6.5, hy - 6.1); c.quadraticCurveTo(0, hy - 7.6, -6.5, hy - 6.1); c.closePath(); c.fill();
+      c.fillStyle = '#4a4c55'; c.fillRect(-2.6, hy - 9.3, 5.2, 2.6);           // strap buckle
+      c.fillStyle = '#0e0f12'; c.fillRect(-1.6, hy - 8.6, 3.2, 1.2);
+    }
+  } else {
+    fillPath(hairCol, [-11, hy + 4, -13.5, hy - 4, -12, hy - 8, 12, hy - 8, 13.5, hy - 4, 11, hy + 4, 0, hy + 6, -11, hy + 4]);
+    shape(F ? '#ccc' : capCol, () => { c.beginPath(); c.moveTo(-12, hy - 6); c.quadraticCurveTo(-13, hy - 21, 0, hy - 23); c.quadraticCurveTo(13, hy - 21, 12, hy - 6); c.closePath(); }, '#0c0d10');
+    fillPath(F ? '#aaa' : '#1a1b1f', [-11, hy - 8, 11, hy - 8, 13, hy - 2, 0, hy, -13, hy - 2, -11, hy - 8]);   // brim from behind
   }
   c.restore();
 }
@@ -1700,7 +1979,8 @@ function killBoss(id) {
 }
 function pickBoss(id) {
   setMenu(null); dropRun();
-  go(() => enterBoss(id, 'boss'));   // teleport straight into the fight, no intro
+  if (BOSSES[id].preview) go(() => enterIntro(id));   // a preview boss: show his intro, then his room
+  else go(() => enterBoss(id, 'boss'));   // teleport straight into the fight, no intro
 }
 const bossName = id => CFG.run.names[id] || id;
 const listHtml = (state, inner, empty) => state === 'err' ? `<p class="err">Couldn't load the leaderboard.</p>` :
@@ -1726,7 +2006,7 @@ function consoleHtml() {
   const btns = CFG.run.bosses.map(id => {
     const rec = board.bosses.find(b => b.id === id);
     return `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>${rec && rec.time_ms ? `Record ${fmtTime(rec.time_ms)} · ${esc(rec.name)}` : 'No record yet'}</small></button>`;
-  }).join('');
+  }).join('') + CFG.preview.map(id => `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>Preview · no fight yet</small></button>`).join('');
   return `<div class="lb"><p>Teleport to one boss. Your time goes on the boss records, not the full-run leaderboard.</p>` +
     `<div class="wbtns">${btns}</div><button type="button" class="wdone" id="wdone">Cancel  [E]</button></div>`;
 }
@@ -1853,6 +2133,72 @@ function drawVibeIntro() {
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
   txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
 }
+// intro card for Nispy: a restaurant kitchen after close, pans on the rail, the range flares up as he steps in
+function drawNispyIntro() {
+  const t = introT;
+  ctx.fillStyle = '#17110f'; ctx.fillRect(0, 0, A.w, A.h);
+  // white subway tiles on the back wall, in warm low light
+  for (let y = 0; y < 400; y += 22) for (let x = (y / 22 % 2) * 22 - 22; x < A.w; x += 44) {
+    ctx.fillStyle = (x * 3 + y) % 7 ? '#3b3532' : '#36302d'; ctx.fillRect(x + 1, y + 1, 42, 20);
+  }
+  const glow = ctx.createRadialGradient(330, 430, 20, 330, 430, 520);
+  glow.addColorStop(0, '#ff9a3c55'); glow.addColorStop(1, '#ff9a3c00'); ctx.fillStyle = glow; ctx.fillRect(0, 0, A.w, A.h);
+  // rail with hanging pans and ladles
+  ctx.fillStyle = '#8d96a1'; ctx.fillRect(40, 70, A.w - 80, 6);
+  [[110, 'pan', 34], [200, 'ladle', 0], [270, 'pan', 26], [360, 'whisk', 0], [620, 'pan', 30], [700, 'ladle', 0], [790, 'pan', 38], [870, 'whisk', 0]].forEach(([x, kind, r], i) => {
+    const sw = Math.sin(t * 1.4 + i) * .04;
+    ctx.save(); ctx.translate(x, 76); ctx.rotate(sw);
+    ctx.fillStyle = '#5b626c'; ctx.fillRect(-1.5, 0, 3, 14);
+    if (kind === 'pan') {
+      ctx.fillStyle = '#2b2e33'; ctx.fillRect(-4, 14, 8, 40);
+      ctx.fillStyle = '#4a5058'; ctx.beginPath(); ctx.arc(0, 54 + r, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#2b2e33'; ctx.beginPath(); ctx.arc(0, 54 + r, r - 5, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffffff18'; ctx.beginPath(); ctx.arc(-r * .3, 54 + r * .7, r * .35, 0, TAU); ctx.fill();
+    } else if (kind === 'ladle') {
+      ctx.fillStyle = '#b9c1ca'; ctx.fillRect(-2, 14, 4, 70); ctx.beginPath(); ctx.arc(0, 92, 13, 0, Math.PI); ctx.fill();
+    } else {
+      ctx.fillStyle = '#2b2e33'; ctx.fillRect(-3, 14, 6, 22);
+      ctx.strokeStyle = '#b9c1ca'; ctx.lineWidth = 1.5; for (const k of [-1, -.4, .4, 1]) { ctx.beginPath(); ctx.ellipse(0, 58, 10 * Math.abs(k), 22, 0, 0, TAU); ctx.stroke(); }
+    }
+    ctx.restore();
+  });
+  // steel counter and range along the bottom, flames on the burners
+  ctx.fillStyle = '#5c646e'; ctx.fillRect(0, 430, A.w, 170); ctx.fillStyle = '#9aa3ae'; ctx.fillRect(0, 430, A.w, 10); ctx.fillStyle = '#434951'; ctx.fillRect(0, 440, A.w, 4);
+  for (let x = 30; x < A.w; x += 140) { ctx.fillStyle = '#4a5058'; ctx.fillRect(x, 470, 110, 110); ctx.fillStyle = '#6c747e'; ctx.fillRect(x + 40, 480, 30, 5); }
+  const flare = t > 1.2 ? Math.max(0, 1 - (t - 1.2) * 1.5) : 0;
+  for (const bx of [560, 660, 760, 860]) {
+    ctx.fillStyle = '#1d1f23'; ctx.fillRect(bx - 34, 424, 68, 8);
+    for (let i = 0; i < 7; i++) {
+      const h = 14 + Math.sin(t * 14 + i * 2 + bx) * 5 + flare * (60 + i * 8);
+      ctx.fillStyle = i % 2 ? '#ffb84a' : '#ff6a2a'; ctx.globalAlpha = .85;
+      poly(ctx, [bx - 30 + i * 10, 424, bx - 25 + i * 10, 424 - h, bx - 20 + i * 10, 424]);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // steam drifting up
+  for (let i = 0; i < 6; i++) {
+    const k = (t * .25 + i / 6) % 1;
+    ctx.fillStyle = `rgba(230,225,215,${.12 * Math.sin(Math.PI * k)})`; ctx.beginPath(); ctx.arc(560 + i * 60 + Math.sin(t + i) * 15, 400 - k * 300, 22 + k * 30, 0, TAU); ctx.fill();
+  }
+  const shake = t > 1.25 && t < 1.55 ? (1.55 - t) * 30 : 0;
+  ctx.save(); ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+  // he walks in from the left, knife low, and folds his arms as the range flares
+  const k = easeOut(clamp((t - .3) / .9));
+  drawNispy(ctx, 300 - (1 - k) * 600, 585, 2.55, t * 1.3, 0, 0, t < 1.25 ? 'low' : 'cross');
+  const slide = easeOut(clamp((t - 1.1) / .35));
+  if (slide > 0) {
+    ctx.fillStyle = '#000b'; poly(ctx, [520 + (1 - slide) * 500, 250, A.w, 220, A.w, 380, 480 + (1 - slide) * 500, 400]);
+    ctx.fillStyle = '#ff8a2a'; poly(ctx, [520 + (1 - slide) * 500, 246, A.w, 216, A.w, 222, 520 + (1 - slide) * 500, 252]);
+    const big = { font: '700 78px Silkscreen, monospace', align: 'left' }, nx = 556 + (1 - slide) * 500;
+    txt('NISPY', nx + 4, 334, { ...big, fill: '#1a0d05' });
+    txt('NISPY', nx, 330, { ...big, fill: '#ffc94a' });
+    const sub = 'THE CHEF', n = clamp((t - 1.7) * 16, 0, sub.length) | 0;
+    if (n) txt(sub.slice(0, n), 560, 372, { font: '700 24px Silkscreen, monospace', align: 'left', fill: '#ffb070', glow: '#ff8a2a' });
+  }
+  ctx.restore();
+  if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
+  txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
+}
 
 // ---------- Doors on the side walls (lobby exit, boss room exits) ----------
 // side: -1 = left wall, 1 = right wall; open 0..1; rgb = glow colour "r,g,b"
@@ -1884,11 +2230,45 @@ const doorNear = side => clamp(1 - (Math.hypot(player.x - (side > 0 ? A.w - W : 
 const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
   (side > 0 ? player.x >= A.w - W - player.r - .5 : player.x <= W + player.r + .5);
 
+// Nispy, The Chef: just stands in his kitchen for now, watching you, knife low. Bullets thud into him but do nothing.
+const NC = CFG.nispy, NISPY_BOX = { top: 182, hw: 22 };
+const nispy = {
+  x: NC.x, y: NC.y, scale: NC.scale, maxHp: 1, hp: 1, hitT: 0, down: 0, z: 0, dir: 1,
+  get airborne() { return false; },
+  get cx() { return this.x; }, get cy() { return this.y - 80 * this.scale; }, get r() { return 30 * this.scale; },
+  hitTest(b) { return boxHit(b, this.x, this.y - NISPY_BOX.top * this.scale, this.y, NISPY_BOX.hw * this.scale); },
+  reset() { Object.assign(this, { x: NC.x, y: NC.y, hitT: 0, down: 0, dir: 1 }); },
+  hit() { this.hitT = .07; return true; },
+  kill() {},
+  update(dt) {
+    this.hitT -= dt;
+    if (Math.abs(player.x - this.x) > 6) this.dir = player.x < this.x ? -1 : 1;
+    const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
+    if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
+  },
+  drawMarker() {},
+  draw() {
+    const { x, y, scale: s } = this;
+    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 10 * s, 0, 0, TAU); ctx.fill();
+    ctx.save(); ctx.translate(x, y); ctx.scale(this.dir, 1);
+    drawNispy(ctx, 0, 0, s, now, this.hitT, 0, 'low');
+    ctx.restore();
+  },
+  drawHud() {
+    const bw = 560, bx = (A.w - bw) / 2, by = 54;
+    txt('NISPY, THE CHEF', A.w / 2, by - 8, { fill: '#f1e6d6' });
+    ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
+    ctx.fillStyle = '#ff8a2a'; ctx.fillRect(bx, by, bw, 10);
+    txt('PREVIEW: NO MOVES YET. THE LEFT DOOR TAKES YOU BACK', A.w / 2, by + 30, { font: '10px Silkscreen, monospace', fill: '#ffb070' });
+  }
+};
+
 // ---------- Bosses ----------
 // Every boss: an entity (reset/update/draw/drawMarker/drawHud/hit/kill, cx/cy/r, y, airborne, down), a room, an intro.
 const BOSSES = {
   tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
-  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] }
+  vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] },
+  nispy: { ent: nispy, room: 'nispy', intro: drawNispyIntro, door: ['255,138,42', '#ffb070'], preview: true }   // preview: no fight, no timer
 };
 let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
 const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
@@ -2006,7 +2386,8 @@ function enterIntro(id = lobbyTarget()) { introBoss = id; scene = 'intro'; clear
 function enterBoss(id = 'tidebreaker', mode = 'full') {
   const keepHp = run && !run.end && run.mode === 'full' && mode === 'full' && run.kills.length && !run.cur;
   scene = 'boss'; bossId = id; B = BOSSES[id].ent; cleared = 0; exitL = exitR = 0;
-  enterBossRun(id, mode); clearFx(); B.reset();
+  if (BOSSES[id].preview) { dropRun(); cleared = 1.3; } else enterBossRun(id, mode);
+  clearFx(); B.reset();
   if (!keepHp) player.hp = CFG.player.maxHp;
   player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 };
 }
