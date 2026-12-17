@@ -91,8 +91,10 @@ Main pieces in the script, top to bottom:
 - Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3, still a preview:
   listed in `CFG.preview`, not in `CFG.run.bosses`, so he isn't in a full run, has no timer and nothing goes to the
   leaderboard; the boss select console shows him as "Preview · not timed yet" and plays his intro first
-  (`BOSSES.nispy.preview`). He has health (`CFG.nispy.hp`) and walks around between his two breakpoints, with no regular
-  attacks yet. At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws big chef's knives (shot kind `chefknife`) one after another in a line
+  (`BOSSES.nispy.preview`). He has health (`CFG.nispy.hp`). He starts every fight by the range (top right) and flings hot
+  grease (`grease`): blobs arc across the room and leave puddles (`grease[]`, for the whole fight) that hurt half a heart
+  while you stand in them. Then he walks around; get close and he does a quick knife spin (`twirl`, half a heart in a
+  ring around him), and every few seconds he lines up, dashes at you and slices in front of him (`dash`, half a heart). At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws big chef's knives (shot kind `chefknife`) one after another in a line
   that starts a bit behind you and sweeps a full 360° (no warning: he starts throwing as he lands; one knife is all 3 hearts), so
   you run a lap around him. At 33% (`flurry`) he leaps back to the middle for the blade flurry: rings of knives across
   the room, every other ring shifted half a gap, so you zigzag between them. He can't be hit in the air. Look: lean,
@@ -105,7 +107,7 @@ Main pieces in the script, top to bottom:
   Graycen's walk targets avoid them (`pathBlocked()`) and he's pushed out after a smoke vanish. Bullets, shots and the
   sniper volleys ignore them.
 - Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
-  slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
+  slot; Graycen: "Girls underwear", pants slot; Nispy: "Chef's jacket", shirt slot, `drawChefJacket()`). Until it's picked up, its wardrobe slot shows as a locked "???".
   Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
   Picking one up plays `drawItemShow()`: the player holds it overhead with light rays and an "ITEM UNLOCKED!" banner
   for `ITEM_SHOW` seconds (they can't move meanwhile).
