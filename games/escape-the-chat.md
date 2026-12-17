@@ -72,7 +72,8 @@ Main pieces in the script, top to bottom:
 
 - Bosses are registered in `BOSSES` (entity, room, intro, door colours). An entity has `reset / update / draw /
   drawMarker / drawHud / hit / kill`, `cx / cy / r`, `y`, `airborne`, `down`. `B` is the boss in the current room.
-- Order of a full run: `CFG.run.bosses` = Tidebreaker → `vibe` (Graycen phase 1, The Vibe Assassin). Keep it in step
+- Order of a full run: `CFG.run.bosses` = Tidebreaker → `vibe` (Graycen phase 1, The Vibe Assassin) → `nispy` (Nispy,
+  The Chef). Keep it in step
   with `ETC_BOSSES` in the worker. Changing the list starts a fresh full-run board; per-boss records are kept.
 - When a boss dies `bossDefeated(id)` drops `CFG.drops.hearts` hearts (each heals one heart) and, after 1.2 s, opens a
   left door ("Back to start", the run continues and the lobby door then leads to the next boss) and, mid full run, a
@@ -88,10 +89,8 @@ Main pieces in the script, top to bottom:
   so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
-- Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3, still a preview:
-  listed in `CFG.preview`, not in `CFG.run.bosses`, so he isn't in a full run, has no timer and nothing goes to the
-  leaderboard; the boss select console shows him as "Preview · not timed yet" and plays his intro first
-  (`BOSSES.nispy.preview`). He has health (`CFG.nispy.hp`). He starts every fight by the range (top right) and flings hot
+- Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3 and the
+  final boss of a full run. He has health (`CFG.nispy.hp`). He starts every fight by the range (top right) and flings hot
   grease (`grease`): blobs arc across the room and leave puddles (`grease[]`, for the whole fight) that hurt half a heart
   while you stand in them. Then he walks around; get close and he does a quick knife spin (`twirl`, half a heart in a
   ring around him), and every few seconds he lines up, dashes at you and slices in front of him (`dash`, half a heart). At 66% (`spin`) he leaps to the middle and, a knife in each hand, throws big chef's knives (shot kind `chefknife`) one after another in a line
@@ -100,8 +99,7 @@ Main pieces in the script, top to bottom:
   the room, every other ring shifted half a gap, so you zigzag between them. He can't be hit in the air. Look: lean,
   backwards dark cap, thin moustache into a short chin beard, charcoal chef jacket, black arm sleeves, a black watch, a
   gyuto. Poses: `low` (idle), `cross`, `raise`, `point`, `dualA`/`dualB` (throwing). Intro: a kitchen after close;
-  the range flares as he folds his arms. When he's done, add him to `CFG.run.bosses` and `ETC_BOSSES` in the worker
-  and drop him from `CFG.preview`.
+  the range flares as he folds his arms.
 - Solid floor props: `SOLIDS` lists boxes per room that you can't walk through (Graycen's crates, `CRATES`; Nispy's
   prep counter and range). `pushOut()` keeps the player (and the lobby props, via `propsCollide()`) out of them;
   Graycen's walk targets avoid them (`pathBlocked()`) and he's pushed out after a smoke vanish. Bullets, shots and the
