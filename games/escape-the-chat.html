@@ -844,7 +844,7 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   // neck and head: long thin neck, narrow face
   const hy = jt - 20;
   c.fillStyle = skin(-4, 4); c.fillRect(-3.5, jt - 9, 7, 11);
-  // hair: medium brown, parted in the middle and swept out to both sides, ending around the jaw
+  // hair: medium brown, parted in the middle and swept out to both sides, ending just below the ears
   const wavy = (pts, col) => {
     c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]);
     for (let i = 2; i < pts.length; i += 4) c.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
@@ -852,13 +852,13 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   };
   const hairCol = F ? '#a88a76' : '#6b4128', hairHi = F ? '#c2a694' : '#94603c', hairLo = F ? '#8a6c5a' : '#4a2a18';
   // back mass behind the head, rounded on top and hanging to jaw level on both sides
-  wavy([-13, hy + 10, -16, hy + 1, -15, hy - 8, -14, hy - 19, 0, hy - 22, 14, hy - 19, 15, hy - 8, 16, hy + 1, 13, hy + 10,
-    10, hy + 8, 0, hy + 6, -10, hy + 8, -13, hy + 10], hairLo);
+  wavy([-13, hy + 6, -16, hy - 1, -15, hy - 8, -14, hy - 19, 0, hy - 22, 14, hy - 19, 15, hy - 8, 16, hy - 1, 13, hy + 6,
+    10, hy + 4, 0, hy + 2, -10, hy + 4, -13, hy + 6], hairLo);
   if (back) {
-    wavy([-15, hy + 9, -16, hy - 6, -12, hy - 20, 0, hy - 23, 12, hy - 20, 16, hy - 6, 15, hy + 9, 0, hy + 13, -15, hy + 9], hairCol);
+    wavy([-15, hy + 5, -16, hy - 6, -12, hy - 20, 0, hy - 23, 12, hy - 20, 16, hy - 6, 15, hy + 5, 0, hy + 9, -15, hy + 5], hairCol);
     if (!F) for (const s of [-1, 1]) {
       line(hairHi, 1.4, [s * 2, hy - 20, s * 9, hy - 16, s * 12, hy - 4]);
-      line(hairHi, 1.2, [s * 6, hy - 12, s * 9, hy - 2, s * 9, hy + 8]);
+      line(hairHi, 1.2, [s * 6, hy - 12, s * 9, hy - 3, s * 9, hy + 4]);
     }
   } else {
     // narrow face
@@ -890,12 +890,12 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
     }
     // front hair: two curtains from the centre part, swept out over the temples and down past the ears
     for (const s of [-1, 1]) {
-      wavy([s * .6, hy - 21, s * 9, hy - 22, s * 14, hy - 14, s * 15.5, hy - 4, s * 14.5, hy + 7, s * 13, hy + 9, s * 11.5, hy + 6,
+      wavy([s * .6, hy - 21, s * 9, hy - 22, s * 14, hy - 14, s * 15.5, hy - 5, s * 14.5, hy + 3, s * 13, hy + 5, s * 11.5, hy + 2,
         s * 10.6, hy - 2, s * 9.8, hy - 9, s * 5, hy - 12, s * .6, hy - 14, s * .4, hy - 18, s * .6, hy - 21], hairCol);
       if (!F) {
         line(hairHi, 1.3, [s * 1.5, hy - 19, s * 8, hy - 19, s * 12.5, hy - 10]);
         line(hairHi, 1.1, [s * 3, hy - 15, s * 9, hy - 14, s * 12, hy - 3]);
-        line(hairLo, 1, [s * 12.5, hy - 6, s * 13.6, hy + 1, s * 13, hy + 7]);
+        line(hairLo, 1, [s * 12.5, hy - 6, s * 13.6, hy - 1, s * 13, hy + 3]);
       }
     }
     if (!F) line(skin(-6, 6), .8, [0, hy - 19.5, .2, hy - 16.5, 0, hy - 13.8]);   // the part itself
