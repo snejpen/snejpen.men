@@ -95,8 +95,8 @@ const CFG = {
     walkSpeed: 45, wanderTime: [4, 6],          // seconds of slow wandering between slam combos
     slams: 3, crouch: .55, rise: .35, hang: .65, fall: .16, recover: .8, height: 420,
     landDamage: 2, landRadius: 100,              // 2 = one full heart
-    // at half health he enrages: curls up into a ball and rolls around the room, sending a wave out at every wall he hits
-    enrage: { at: .5, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2 }
+    // at 25% health he enrages: curls up into a ball and rolls around the room, sending a wave out at every wall he hits
+    enrage: { at: .25, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2 }
   },
   // shockwave from each slam: expanding ring with one gap to slip through
   wave: { speed: 230, thick: 22, gap: 150, gaps: 3, drift: [60, 110], damage: 1 },   // gap = opening width in px; damage 1 = half a heart
