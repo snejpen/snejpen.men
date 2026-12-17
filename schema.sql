@@ -39,8 +39,13 @@ CREATE TABLE IF NOT EXISTS etc_runs (
   submitted   INTEGER NOT NULL DEFAULT 0 CHECK (submitted IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS idx_etc_runs_started ON etc_runs (started_at);
+-- Per-boss times (added with the per-boss leaderboard): a JSON list of {id, in, out, ms} per boss fight.
+-- Run this once; running it again only gives a harmless "duplicate column" error.
+ALTER TABLE etc_runs ADD COLUMN splits TEXT;
 
--- The leaderboard: one row per uploaded run.
+-- The leaderboards: one row per uploaded time. route = which board:
+--   'tidebreaker@v2'       full runs (all bosses, total time)
+--   'boss:tidebreaker@v2'  per-boss times (single-boss runs and each boss of a full run)
 CREATE TABLE IF NOT EXISTS etc_times (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   route      TEXT NOT NULL,

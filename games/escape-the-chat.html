@@ -103,7 +103,8 @@ const CFG = {
   // speedrun: the bosses a full run has to kill, in order. The last one is the final boss and stops the timer.
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
-  run: { bosses: ['tidebreaker'], version: 2 }
+  // names: shown on the boss records board and the boss select console
+  run: { bosses: ['tidebreaker'], version: 2, names: { tidebreaker: 'The Tidebreaker' } }
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
 const cv = document.getElementById('c'), out = cv.getContext('2d');
@@ -846,23 +847,28 @@ function drawTallHat(c, t) {
 const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
 const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
 const BOARD = { x: 520, y: W - 6, w: 168, h: 92 };
+const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 92 };
+const CONSOLE = { x: A.w - W - 44, y: 150, w: 44, h: 66 };   // on the right wall, just above the door
 const PROPS = [
   { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
   { id: 'rack', box: RACK, label: 'Gun rack  [E]', near: 0 },
-  { id: 'board', box: BOARD, label: 'Leaderboard  [E]', near: 0 }
+  { id: 'board', box: BOARD, label: 'Leaderboard  [E]', near: 0 },
+  { id: 'bossboard', box: BOSSBOARD, label: 'Boss records  [E]', near: 0 },
+  { id: 'console', box: CONSOLE, label: 'Boss select  [E]', near: 0, above: true }
 ];
 function propsCollide() {
   for (const { box } of PROPS) {
-    const r = player.r, x0 = box.x - r, x1 = box.x + box.w + r, y1 = box.y + box.h + r * .4;
-    if (player.x > x0 && player.x < x1 && player.y < y1) {
-      const dl = player.x - x0, dr = x1 - player.x, dd = y1 - player.y, m = Math.min(dl, dr, dd);
-      if (m === dd) player.y = y1; else if (m === dl) player.x = x0; else player.x = x1;
+    const r = player.r, x0 = box.x - r, x1 = box.x + box.w + r, y0 = box.y - r, y1 = box.y + box.h + r * .4;
+    if (player.x > x0 && player.x < x1 && player.y > y0 && player.y < y1) {
+      const dl = player.x - x0, dr = x1 - player.x, dt = player.y - y0, dd = y1 - player.y, m = Math.min(dl, dr, dt, dd);
+      if (m === dd) player.y = y1; else if (m === dt) player.y = y0; else if (m === dl) player.x = x0; else player.x = x1;
     }
   }
 }
-const isNear = box => player.x > box.x - 30 && player.x < box.x + box.w + 30 && player.y < box.y + box.h + 50;
+const isNear = box => player.x > box.x - 30 && player.x < box.x + box.w + 30 && player.y > box.y - 50 && player.y < box.y + box.h + 50;
 // the prop the player is standing at, if any (closest one wins)
-const nearProp = () => PROPS.filter(p => isNear(p.box)).sort((a, b) => Math.abs(player.x - (a.box.x + a.box.w / 2)) - Math.abs(player.x - (b.box.x + b.box.w / 2)))[0];
+const propDist = ({ box: b }) => Math.hypot(player.x - (b.x + b.w / 2), player.y - (b.y + b.h / 2));
+const nearProp = () => PROPS.filter(p => isNear(p.box)).sort((a, b) => propDist(a) - propDist(b))[0];
 function updateProps(dt) {
   propsCollide();
   const n = nearProp();
@@ -872,9 +878,9 @@ function drawPropLabel(p) {
   const { x, y, w, h } = p.box, o = p.near;
   if (o <= .02) return;
   ctx.strokeStyle = `rgba(255,201,74,${o * .8})`; ctx.lineWidth = 2; ctx.strokeRect(x - 5, y - 1, w + 10, h + 2);
-  const ly = y + h + 30 + Math.sin(now * 3) * 3;
-  ctx.globalAlpha = o * .8; ctx.fillStyle = '#120d14'; ctx.fillRect(x + w / 2 - 70, ly - 16, 140, 23); ctx.globalAlpha = 1;
-  txt(p.label, x + w / 2, ly, { font: '700 13px Silkscreen, monospace', fill: '#ffc94a', a: o });
+  const ly = (p.above ? y - 14 : y + h + 30) + Math.sin(now * 3) * 3, lx = Math.min(x + w / 2, A.w - W - 80);
+  ctx.globalAlpha = o * .8; ctx.fillStyle = '#120d14'; ctx.fillRect(lx - 76, ly - 16, 152, 23); ctx.globalAlpha = 1;
+  txt(p.label, lx, ly, { font: '700 13px Silkscreen, monospace', fill: '#ffc94a', a: o });
 }
 function drawRack() {
   const { x, y, w, h } = RACK;
@@ -904,14 +910,42 @@ function drawWardrobe() {
   ctx.fillStyle = '#2b190c'; ctx.fillRect(x + 4, y + h - 4, 6, 4); ctx.fillRect(x + w - 10, y + h - 4, 6, 4);
 }
 
-// leaderboard on the wall: chalkboard with the top 3, [E] opens the full list
-function drawBoard() {
-  const { x, y, w, h } = BOARD;
+// leaderboards on the wall: chalkboards, [E] opens the full list
+function drawChalk({ x, y, w, h }, title) {
   ctx.fillStyle = '#0005'; ctx.fillRect(x + 4, y + h - 2, w, 8);
   ctx.fillStyle = '#4e2f19'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#1d3328'; ctx.fillRect(x + 5, y + 5, w - 10, h - 10);
   ctx.fillStyle = '#ffffff0d'; ctx.fillRect(x + 5, y + 5, w - 10, 3);
-  txt('LEADERBOARD', x + w / 2, y + 22, { font: '700 12px Silkscreen, monospace', fill: '#ffc94a' });
+  txt(title, x + w / 2, y + 22, { font: '700 12px Silkscreen, monospace', fill: '#ffc94a' });
+}
+const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+// boss records: one per boss, the single fastest kill
+function drawBossBoard() {
+  const { x, y, w } = BOSSBOARD;
+  drawChalk(BOSSBOARD, 'BOSS RECORDS');
+  CFG.run.bosses.slice(0, 2).forEach((id, i) => {
+    const rec = board.bosses.find(b => b.id === id), ry = y + 42 + i * 28, f = '11px Silkscreen, monospace';
+    txt(short(CFG.run.names[id] || id, 15), x + 12, ry, { font: f, fill: '#fff3c4', align: 'left' });
+    txt(rec && rec.time_ms ? `${short(rec.name, 10)}  ${fmtTime(rec.time_ms)}` : board.state === 'err' ? 'offline' : 'no record yet',
+      x + w - 12, ry + 13, { font: f, fill: '#e6efe9', align: 'right' });
+  });
+}
+// boss select console: pick one boss and teleport straight to it
+function drawConsole() {
+  const { x, y, w, h } = CONSOLE, glow = .6 + .4 * Math.sin(now * 4);
+  ctx.fillStyle = '#0005'; ctx.fillRect(x - 6, y + 6, w, h);
+  ctx.fillStyle = '#2b2d38'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#3d4050'; ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+  ctx.fillStyle = `rgba(95,240,255,${.25 + glow * .35})`; ctx.fillRect(x + 6, y + 8, w - 16, h - 16);
+  ctx.fillStyle = '#04141c'; ctx.fillRect(x + 9, y + 11, w - 22, h - 22);
+  ctx.fillStyle = '#5ff0ff';
+  for (let i = 0; i < 4; i++) ctx.fillRect(x + 12, y + 16 + i * 10, (w - 28) * (.4 + .6 * ((i * 37 + Math.floor(now * 2)) % 5) / 4), 3);
+  ctx.fillStyle = '#ff5a3c'; ctx.fillRect(x + w - 8, y + 10, 4, 4);
+  ctx.fillStyle = `rgba(255,201,74,${glow})`; ctx.fillRect(x + w - 8, y + h - 14, 4, 4);
+}
+function drawBoard() {
+  const { x, y, w, h } = BOARD;
+  drawChalk(BOARD, 'LEADERBOARD');
   const rows = board.times.slice(0, 3);
   if (!rows.length) txt(board.state === 'err' ? 'offline' : board.state === 'loading' ? '...' : 'no times yet', x + w / 2, y + 52, { font: '11px Silkscreen, monospace', fill: '#e6efe9aa' });
   rows.forEach((r, i) => {
@@ -926,15 +960,18 @@ const MENUS = {
   wardrobe: { title: 'Wardrobe', preview: true, sections: { hat: 'Hats', shirt: 'Shirts', pants: 'Pants' } },
   rack: { title: 'Gun rack', preview: true, sections: { weapon: 'Weapons' } },
   board: { title: 'Leaderboard', html: boardHtml },
-  submit: { title: 'Run complete!', html: submitHtml }
+  bossboard: { title: 'Boss records', html: bossBoardHtml },
+  console: { title: 'Boss select', html: consoleHtml },
+  submit: { title: () => doneRun && doneRun.mode === 'boss' ? 'Boss cleared!' : 'Run complete!', html: submitHtml }
 };
 OPTS.weapon = Object.entries(CFG.weapons).map(([id, w]) => [id, w.name]);
 const wardEl = $('ward'), wprev = $('wprev').getContext('2d');
 let menu = null;
 function buildMenu(name) {
   const m = MENUS[name];
-  wardEl.querySelector('h2').textContent = m.title;
-  wardEl.querySelector('[role=dialog]').setAttribute('aria-label', m.title);
+  const title = typeof m.title === 'function' ? m.title() : m.title;
+  wardEl.querySelector('h2').textContent = title;
+  wardEl.querySelector('[role=dialog]').setAttribute('aria-label', title);
   $('wprev').style.display = m.preview ? '' : 'none';
   if (m.html) { $('wopts').innerHTML = m.html(); return; }
   $('wopts').innerHTML = Object.entries(m.sections).map(([k, title]) =>
@@ -947,13 +984,14 @@ wardEl.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'wdone') return setMenu(null);
   if (b.id === 'etcUp') return uploadTime();
+  if (b.dataset.boss) return pickBoss(b.dataset.boss);
   if (!b.dataset.k) return;
   outfit[b.dataset.k] = b.dataset.v; saveOutfit();
   wardEl.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === outfit[b.dataset.k]));
 });
 function setMenu(name) {
   menu = name; wardEl.hidden = !name; keys.clear();
-  if (name) { buildMenu(name); (wardEl.querySelector('input,button[aria-pressed=true]') || $('wdone'))?.focus(); } else cv.focus();
+  if (name) { buildMenu(name); (wardEl.querySelector('input,button[aria-pressed=true],button[data-boss]') || $('wdone'))?.focus(); } else cv.focus();
 }
 function drawPreview() {
   const c = wprev; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 200, 360);
@@ -977,51 +1015,95 @@ async function api(path, body) {
   return d;
 }
 let run = null, doneRun = null;
-const board = { state: 'loading', times: [], mine: null };
+const board = { state: 'loading', times: [], bosses: [], mine: null };
 function loadBoard() {
-  api('/api/etc/leaderboard').then(d => { board.state = 'ok'; board.times = d.times || []; }, () => { board.state = 'err'; })
-    .then(() => { if (menu === 'board') buildMenu('board'); });
+  api('/api/etc/leaderboard').then(d => { board.state = 'ok'; board.times = d.times || []; board.bosses = d.bosses || []; }, () => { board.state = 'err'; })
+    .then(() => { if (menu === 'board' || menu === 'bossboard' || menu === 'console') buildMenu(menu); });
 }
-function startRun() {
-  if (run) return;   // already running (between bosses)
-  const r = run = { t0: performance.now(), end: 0, kills: [] };
-  r.token = api('/api/etc/run/start', {}).then(d => d.token, () => null);
+// A run is either 'full' (through the door: every boss in CFG.run.bosses, total time + each boss's time)
+// or 'boss' (one boss picked at the console: only goes on the boss records board).
+// Each boss fight is timed from entering its room until it dies.
+function enterBossRun(id, mode) {
+  const continuing = run && !run.end && run.mode === 'full' && mode === 'full' && !run.cur && run.kills.length;
+  if (!continuing) {
+    const r = run = { mode, t0: performance.now(), end: 0, kills: [], splits: {}, cur: null };
+    r.chain = api('/api/etc/run/start', { mode, boss: id }).then(d => d.token, e => { r.failed = e.message; return null; });
+  } else {
+    const r = run;
+    r.chain = r.chain.then(token => token && api('/api/etc/run/enter', { token, boss: id }).then(() => token, e => { r.failed = e.message; return null; }));
+  }
+  run.cur = { id, t0: performance.now() };
 }
 function dropRun() { if (run && !run.end) run = null; }
 function killBoss(id) {
-  if (!run || run.end) return;
-  run.kills.push(id);
-  const route = CFG.run.bosses;
-  if (id !== route[route.length - 1]) return;   // not the final boss yet
-  const r = run; r.end = performance.now();
-  r.ms = Math.round(r.end - r.t0);
-  r.check = { state: 'sending' };
-  r.finished = r.token.then(token => {
-    if (!token) throw new Error("Couldn't reach the leaderboard when the run started, so this time can't be uploaded.");
-    if (r.kills.join() !== route.join()) throw new Error('Only full runs can go on the leaderboard.');
-    return api('/api/etc/run/finish', { token, time_ms: r.ms, bosses: r.kills, version: CFG.run.version }).then(d => { r.check = { state: 'ok', rank: d.rank }; return token; });
-  }).catch(e => { r.check = { state: 'err', msg: e.message }; return null; })
-    .then(t => { if (menu === 'submit' && !r.sent) buildMenu('submit'); return t; });
+  const r = run;
+  if (!r || r.end || !r.cur || r.cur.id !== id) return;
+  const t = performance.now(), ms = Math.round(t - r.cur.t0), route = CFG.run.bosses;
+  r.splits[id] = ms; r.kills.push(id); r.cur = null;
+  const final = r.mode === 'boss' || id === route[route.length - 1];
+  if (final) { r.end = t; r.ms = r.mode === 'boss' ? ms : Math.round(t - r.t0); r.check = { state: 'sending' }; }
+  const body = { boss: id, ms, version: CFG.run.version };
+  if (final && r.mode === 'full') body.total_ms = r.ms;
+  r.chain = r.chain.then(token => {
+    if (!token) return null;
+    return api('/api/etc/run/kill', { token, ...body }).then(d => {
+      if (final) r.check = { state: 'ok', rank: d.rank, bossRank: d.boss_rank };
+      return token;
+    }, e => { r.failed = e.message; return null; });
+  });
+  if (final) r.finished = r.chain.then(token => {
+    if (!token) r.check = { state: 'err', msg: r.failed || "Couldn't reach the leaderboard when the run started, so this time can't be uploaded." };
+    if (menu === 'submit' && doneRun === r && !r.sent) buildMenu('submit');
+    return token;
+  });
 }
+function pickBoss(id) {
+  setMenu(null); dropRun();
+  go(() => enterBoss(id, 'boss'));   // teleport straight into the fight, no intro
+}
+const bossName = id => CFG.run.names[id] || id;
+const listHtml = (state, inner, empty) => state === 'err' ? `<p class="err">Couldn't load the leaderboard.</p>` :
+  state === 'loading' ? `<p>Loading…</p>` : inner || `<p>${empty}</p>`;
+const isMine = n => board.mine && board.mine.toLowerCase() === n.toLowerCase();
 function boardHtml() {
   const rows = board.times.map((t, i) =>
-    `<li${board.mine && board.mine.toLowerCase() === t.name.toLowerCase() ? ' class="me"' : ''}><i>${i + 1}.</i><span>${esc(t.name)}</span><b>${fmtTime(t.time_ms)}</b></li>`).join('');
-  return `<div class="lb"><p>The Tidebreaker · fastest kill, from the start of the fight</p>` +
-    (board.state === 'err' ? `<p class="err">Couldn't load the leaderboard.</p>` :
-     board.state === 'loading' ? `<p>Loading…</p>` : rows ? `<ol>${rows}</ol>` : `<p>No times yet. Be the first!</p>`) +
+    `<li${isMine(t.name) ? ' class="me"' : ''}><i>${i + 1}.</i><span>${esc(t.name)}</span><b>${fmtTime(t.time_ms)}</b></li>`).join('');
+  return `<div class="lb"><p>Full runs · through the door, every boss, total time</p>` +
+    listHtml(board.state, rows && `<ol>${rows}</ol>`, 'No times yet. Be the first!') +
     `<button type="button" class="wdone" id="wdone">Done  [E]</button></div>`;
 }
+function bossBoardHtml() {
+  const rows = CFG.run.bosses.map(id => {
+    const rec = board.bosses.find(b => b.id === id);
+    return `<li${rec && rec.name && isMine(rec.name) ? ' class="me"' : ''}><span>${esc(bossName(id))}</span>` +
+      (rec && rec.time_ms ? `<span>${esc(rec.name)}</span><b>${fmtTime(rec.time_ms)}</b>` : `<span>—</span>`) + `</li>`;
+  }).join('');
+  return `<div class="lb"><p>The single fastest kill of each boss, from full runs and the boss select console</p>` +
+    listHtml(board.state, `<ol>${rows}</ol>`) + `<button type="button" class="wdone" id="wdone">Done  [E]</button></div>`;
+}
+function consoleHtml() {
+  const btns = CFG.run.bosses.map(id => {
+    const rec = board.bosses.find(b => b.id === id);
+    return `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>${rec && rec.time_ms ? `Record ${fmtTime(rec.time_ms)} · ${esc(rec.name)}` : 'No record yet'}</small></button>`;
+  }).join('');
+  return `<div class="lb"><p>Teleport to one boss. Your time goes on the boss records, not the full-run leaderboard.</p>` +
+    `<div class="wbtns">${btns}</div><button type="button" class="wdone" id="wdone">Cancel  [E]</button></div>`;
+}
 function submitHtml() {
-  const r = doneRun, c = r.check;
+  const r = doneRun, c = r.check, boss = r.mode === 'boss', id = r.kills[r.kills.length - 1];
+  const bossLine = c.bossRank === 1 ? `New record for ${esc(bossName(id))}!` : `#${c.bossRank} for ${esc(bossName(id))}.`;
   const status = c.state === 'sending' ? '<p>Checking your run…</p>' :
     c.state === 'err' ? `<p class="err">${esc(c.msg)}</p>` :
-    r.sent ? `<p>Uploaded as ${esc(r.name)}!</p>` : `<p>That's #${c.rank} on the leaderboard. Add your name to upload it.</p>`;
+    r.sent ? `<p>Uploaded as ${esc(r.name)}!</p>` :
+    boss ? `<p>${bossLine} Add your name to upload it to the boss records.</p>` :
+    `<p>That's #${c.rank} on the leaderboard. Add your name to upload it.</p>`;
+  const splits = boss ? '' : `<ol>${r.kills.map(k => `<li><span>${esc(bossName(k))}</span><b>${fmtTime(r.splits[k])}</b></li>`).join('')}</ol>`;
   const form = c.state !== 'err' && !r.sent ?
     `<label for="etcName">Name</label><input id="etcName" maxlength="20" autocomplete="nickname" value="${esc(localStorage.getItem('etcName') || '')}">` +
     (r.error ? `<p class="err" style="margin-top:8px">${esc(r.error)}</p>` : '') +
     `<div class="row"><button type="button" class="wdone" id="etcUp"${c.state !== 'ok' || r.busy ? ' disabled' : ''}>${r.busy ? 'Uploading…' : 'Upload time'}</button><button type="button" id="wdone">Skip</button></div>` :
     `<button type="button" class="wdone" id="wdone">Done</button>`;
-  return `<div class="lb"><div class="time">${fmtTime(r.ms)}</div>${status}${form}</div>`;
+  return `<div class="lb"><div class="time">${fmtTime(r.ms)}</div>${splits}${status}${form}</div>`;
 }
 function uploadTime() {
   const r = doneRun, input = $('etcName');
@@ -1031,7 +1113,7 @@ function uploadTime() {
   r.busy = true; r.error = ''; buildMenu('submit');
   r.finished.then(token => api('/api/etc/run/submit', { token, name })).then(() => {
     r.sent = true; r.name = name; board.mine = name; localStorage.setItem('etcName', name);
-    loadBoard(); setMenu('board');
+    loadBoard(); setMenu(r.mode === 'boss' ? 'bossboard' : 'board');
   }, e => {
     r.busy = false; r.error = e.message;
     if (menu === 'submit') { buildMenu('submit'); const i = $('etcName'); i.value = name; i.focus(); }
@@ -1112,7 +1194,7 @@ function drawIntro() {
   if (t > 1.25 && t < 1.4) { ctx.fillStyle = `rgba(255,255,255,${(1.4 - t) * 4})`; ctx.fillRect(0, 0, A.w, A.h); }
   txt('SPACE TO SKIP', A.w - 16, A.h - 14, { font: '12px Silkscreen, monospace', align: 'right', fill: '#ffffff88' });
 }
-function endIntro() { if (!trans) go(enterBoss); }
+function endIntro() { if (!trans) go(() => enterBoss('tidebreaker', 'full')); }
 
 // ---------- Scenes ----------
 let scene = 'lobby', trans = null;
@@ -1123,7 +1205,7 @@ function enterLobby() {
   if (run && run.end) { doneRun = run; run = null; setTimeout(() => setMenu('submit')); }
   scene = 'lobby'; clearFx(); player.x = A.w - W - 70; player.y = D.y; player.face = { x: -1, y: 0 }; player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 0; doorOpen = 0; }
 function enterIntro() { scene = 'intro'; clearFx(); introT = 0; }
-function enterBoss() { scene = 'boss'; startRun(); clearFx(); gomel.reset(); player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 }; }
+function enterBoss(id = 'tidebreaker', mode = 'full') { scene = 'boss'; enterBossRun(id, mode); clearFx(); gomel.reset(); player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 }; }
 
 let last = performance.now(), now = 0, paused = true;
 const ARROWS = { '1,0': '→', '-1,0': '←', '0,-1': '↑', '0,1': '↓', '1,-1': '↗', '-1,-1': '↖', '1,1': '↘', '-1,1': '↙' };
@@ -1151,7 +1233,7 @@ function update(dt) {
 function draw() {
   if (scene === 'intro') return drawIntro();
   ctx.drawImage(scene === 'lobby' ? ROOMS.lobby : ROOMS.tide, 0, 0, A.w, A.h);
-  if (scene === 'lobby') { drawDoor(); drawWardrobe(); drawRack(); drawBoard(); PROPS.forEach(drawPropLabel); }
+  if (scene === 'lobby') { drawDoor(); drawWardrobe(); drawRack(); drawBoard(); drawBossBoard(); drawConsole(); PROPS.forEach(drawPropLabel); }
   // draw whichever is further up the screen first
   if (scene === 'boss') {
     ctx.save(); if (shake > 0) ctx.translate((Math.random() - .5) * shake * 40, (Math.random() - .5) * shake * 40);
