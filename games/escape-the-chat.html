@@ -104,10 +104,17 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker', 'vibe'], version: 2, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
-  // Graycen phase 1, The Vibe Assassin: no attacks yet, he just walks around.
-  // pose: 'clasp', 'pistol', 'pistolAim', 'sniper' or 'sniperShoulder' (see drawGraycen)
-  vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, pose: 'pistol' },
+  run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin' } },
+  // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
+  vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
+    pistol: { aim: .7, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
+    knives: { windup: .5, count: 5, spread: .45, speed: 330, damage: 1 },  // fan of throwing knives (spread = half the fan, radians)
+    vanish: { smoke: .45, hidden: .7, windup: .6, radius: 66, damage: 2 }, // smoke bomb, reappears behind you, slashes around him
+    snipe: { track: 1.3, lock: .4, width: 16, damage: 2 },                  // laser follows you, freezes, then one shot down the line
+    // at 66%: leaps out of the arena, snipers line the right wall and shoot every lane but one, rounds times
+    volley: { at: .66, lanes: 8, aim: 2.6, fire: .3, gap: .6, rounds: 3, damage: 2, leave: .8, back: .8 },
+    // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
+    backstab: { at: .33, damage: 2, dark: .6, wait: .9, dash: .25, hold: .9, light: .6 } },
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -501,11 +508,13 @@ const player = {
     if (this.inv > 0 || this.dead) return;
     this.hp = Math.max(0, this.hp - n); this.inv = .8; shake = Math.max(shake, .15);
     pops.push({ x: this.x, y: this.y - 24, t: .6, txt: n === 1 ? '-½' : '-' + n / 2, col: '#ff6b5a' });
-    if (!this.hp) { this.dead = .001; dropRun(); }
+    if (!this.hp) this.dead = .001;
   },
   update(dt) {
     this.inv -= dt;
-    if (this.dead) { this.dead += dt; if (this.dead > 2.5) go(enterLobby); return; }
+    // dying in a boss fight restarts that fight; the run and its timer keep going
+    if (this.dead) { this.dead += dt; if (this.dead > 2.5) go(scene === 'boss' && !cleared ? restartFight : enterLobby); return; }
+    if (scene === 'boss' && B.frozen) return;
     let dx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
     let dy = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
     if (dx || dy) {
@@ -911,41 +920,288 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
   c.restore();
 }
 
-const VB = CFG.vibe;
-const shots = [];   // kept empty for now; Graycen has no attacks yet
+const VB = CFG.vibe, VV = VB.volley, VS = VB.backstab;
+const shots = [];   // Graycen's bullets and throwing knives
+const smoke = [];   // smoke bomb puffs
+const laneH = (A.h - 2 * W) / VV.lanes;
+const laneOf = y => clamp(Math.floor((y - W) / laneH), 0, VV.lanes - 1);
+// Graycen: walks a little, then picks an assassin move (never the same one twice in a row).
+// At VV.at health he leaps out and snipers on the right wall fire volleys with one safe lane.
+// At VS.at health the lights go out and he backstabs the player.
 const graycen = {
   x: VB.x, y: VB.y, scale: VB.scale, maxHp: VB.hp, hp: VB.hp, st: 0, dest: null, hitT: 0, down: 0, lean: 0,
-  airborne: false,
-  get cx() { return this.x; }, get cy() { return this.y - 80 * this.scale; }, get r() { return 30 * this.scale; },
-  reset() { Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, dest: null, down: 0, lean: 0 }); shots.length = 0; },
+  state: 'walk', walkT: 1.5, z: 0, alpha: 1, dir: 1, last: null, aimA: 0, n: 0, tgt: null, beam: null,
+  phase1: false, phase2: false, round: 0, safe: -1, prevSafe: -1, flash: 0, stab: null,
+  get airborne() { return this.z > 30; },
+  get frozen() { return this.state === 'stab'; },   // the player can't move during the backstab scene
+  get gone() { return this.z > 30 || this.alpha < .5 || ['leave', 'volley', 'return', 'stab'].includes(this.state); },
+  get cx() { return this.x; }, get cy() { return this.y - this.z - 80 * this.scale; }, get r() { return 30 * this.scale; },
+  reset() {
+    Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, st: 0, dest: null, down: 0, lean: 0, state: 'walk', walkT: 1.5, z: 0, alpha: 1,
+      last: null, n: 0, tgt: null, beam: null, phase1: false, phase2: false, round: 0, safe: -1, prevSafe: -1, flash: 0, stab: null });
+    shots.length = smoke.length = 0;
+  },
   spot() { const m = 110; return { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) }; },
   hit(b) {
-    if (this.down) return false;
+    if (this.down || this.gone) return false;
     this.hp = Math.max(0, this.hp - b.dmg); this.hitT = .07;
     pops.push({ x: this.cx + (Math.random() - .5) * 30, y: this.cy - 70, t: .6, txt: b.dmg });
     if (this.hp === 0) this.die();
     return true;
   },
-  die() { this.down = .001; bossDefeated('vibe'); },
+  die() { this.down = .001; this.z = 0; this.alpha = 1; this.beam = null; shots.length = 0; bossDefeated('vibe'); },
   kill() { if (!this.down) { this.hp = 0; this.die(); } },
-  // no attacks yet: he just walks from spot to spot
-  update(dt) {
-    this.hitT -= dt;
-    if (this.down) { this.down += dt; return; }
-    if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
-    const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
-    this.x += dx / d * VB.walkSpeed * dt; this.y += dy / d * VB.walkSpeed * dt; this.lean = clamp(dx / d, -1, 1) * .5;
-    const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
-    if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
+  set(state) { this.state = state; this.st = 0; },
+  face(x) { this.dir = x < this.x ? -1 : 1; },
+  puff(x, y, n = 22) {
+    for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 20 + Math.random() * 90; smoke.push({ x, y: y - Math.random() * 50, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .5 - 10, r: 10 + Math.random() * 14, t: 0, life: .8 + Math.random() * .6 }); }
   },
-  drawMarker() {},
+  muzzle() { const s = this.scale; return this.state === 'snipe' ? { x: this.x + 28 * s * this.dir, y: this.y - 144 * s } : { x: this.x + 80 * s * this.dir, y: this.y - 150 * s }; },
+  shoot(a, speed, dmg, kind, from) { shots.push({ x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, dmg, kind, r: kind === 'knife' ? 7 : 5 }); },
+  toPlayer(from) { return Math.atan2(player.y - 12 - from.y, player.x - from.x); },
+  pickMove() {
+    const moves = ['pistol', 'knives', 'vanish', 'snipe'].filter(m => m !== this.last);
+    const m = this.last = moves[Math.random() * moves.length | 0];
+    this.face(player.x);
+    if (m === 'pistol') this.set('aim');
+    else if (m === 'knives') this.set('throw');
+    else if (m === 'vanish') { this.puff(this.x, this.y); this.set('smoke'); }
+    else { this.aimA = this.toPlayer(this.muzzle()); this.set('snipe'); }
+  },
+  update(dt) {
+    this.hitT -= dt; this.flash = Math.max(0, this.flash - dt);
+    for (let i = smoke.length - 1; i >= 0; i--) { const p = smoke[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .96; p.vy *= .96; p.r += 18 * dt; if (p.t > p.life) smoke.splice(i, 1); }
+    if (this.beam && (this.beam.t -= dt) <= 0) this.beam = null;
+    if (this.down) { this.down += dt; return; }
+    // health breakpoints interrupt whatever he's doing
+    if (!this.phase1 && this.hp <= this.maxHp * VV.at) { this.phase1 = true; shots.length = 0; this.alpha = 1; this.round = 0; this.safe = this.prevSafe = -1; this.set('leave'); }
+    else if (this.phase1 && !this.phase2 && this.hp <= this.maxHp * VS.at && ['walk', 'aim', 'burst', 'throw', 'snipe'].includes(this.state)) {
+      this.phase2 = true; shots.length = 0; this.alpha = 1; this.z = 0; this.beam = null; this.stab = null; this.set('stab');
+    }
+    this.st += dt; const st = this.st, P = VB.pistol, K = VB.knives, V = VB.vanish, S = VB.snipe;
+    switch (this.state) {
+      case 'walk': {
+        if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
+        const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
+        this.x += dx / d * VB.walkSpeed * dt; this.y += dy / d * VB.walkSpeed * dt; this.lean = clamp(dx / d, -1, 1) * .5;
+        if ((this.walkT -= dt) <= 0) { this.lean = 0; this.pickMove(); }
+        break;
+      }
+      case 'aim':      // laser sight on the player, then a quick burst
+        this.face(player.x); this.aimA = this.toPlayer(this.muzzle());
+        if (st >= P.aim) { this.n = 0; this.set('burst'); }
+        break;
+      case 'burst':
+        if (st >= this.n * P.gap && this.n < P.shots) {
+          const m = this.muzzle(); this.face(player.x); this.shoot(this.toPlayer(m), P.speed, P.damage, 'bullet', m);
+          flashes.push({ x: m.x, y: m.y, t: .07 }); this.n++;
+        }
+        if (st >= P.shots * P.gap + .35) this.walkOn();
+        break;
+      case 'throw':    // fan of knives
+        if (st >= K.windup) {
+          const from = { x: this.x, y: this.y - 110 * this.scale }, a0 = this.toPlayer(from);
+          for (let i = 0; i < K.count; i++) this.shoot(a0 + (i - (K.count - 1) / 2) * K.spread / (K.count - 1) * 2, K.speed, K.damage, 'knife', from);
+          this.walkOn(.6);
+        }
+        break;
+      case 'smoke':    // smoke bomb: fades out
+        this.alpha = clamp(1 - st / V.smoke);
+        if (st >= V.smoke) { this.alpha = 0; this.set('hidden'); }
+        break;
+      case 'hidden':   // gone; comes back right behind the player
+        if (st >= V.hidden) {
+          const f = player.face, bx = clamp(player.x - f.x * 50, W + 30, A.w - W - 30), by = clamp(player.y - f.y * 40 + 6, W + 70, A.h - W - 10);
+          this.x = bx; this.y = by; this.tgt = { x: bx, y: by - 10 }; this.face(player.x); this.puff(bx, by, 16); this.alpha = 1; this.set('strike');
+        }
+        break;
+      case 'strike':   // short windup, then a knife slash around him
+        if (st >= V.windup) {
+          if (Math.hypot(player.x - this.tgt.x, player.y - this.tgt.y) < V.radius + player.r * .5) player.hurt(V.damage);
+          this.slash = { x: this.tgt.x, y: this.tgt.y - 20, t: .25, dir: this.dir }; shake = Math.max(shake, .12);
+          this.walkOn(.5);
+        }
+        break;
+      case 'snipe': {  // laser follows the player, stops for a moment, then one shot down the line
+        this.face(player.x);
+        const m = this.muzzle(), want = this.toPlayer(m);
+        if (st < S.track) { let d = ((want - this.aimA + Math.PI * 3) % TAU) - Math.PI; this.aimA += d * Math.min(1, dt * 6); }
+        if (st >= S.track + S.lock) {
+          const ux = Math.cos(this.aimA), uy = Math.sin(this.aimA), px = player.x - m.x, py = player.y - 12 - m.y, along = px * ux + py * uy;
+          if (along > 0 && Math.abs(px * uy - py * ux) < S.width / 2 + player.r * .6) player.hurt(S.damage);
+          this.beam = { x: m.x, y: m.y, a: this.aimA, t: .25 }; shake = Math.max(shake, .1); flashes.push({ x: m.x, y: m.y, t: .08 });
+          this.walkOn(.4);
+        }
+        break;
+      }
+      // ---- 66%: leap out, sniper volleys, drop back in ----
+      case 'leave':
+        this.z = st < .25 ? 0 : easeOut(clamp((st - .25) / VV.leave)) * 900;
+        if (st >= .25 + VV.leave) this.nextVolley();
+        break;
+      case 'volley': {
+        if (st >= VV.aim && !this.fired) {
+          this.fired = true; shake = Math.max(shake, .3);
+          if (!player.dead && laneOf(player.y) !== this.safe) player.hurt(VV.damage);
+        }
+        if (st >= VV.aim + VV.fire + VV.gap) { if (++this.round < VV.rounds) this.nextVolley(); else { this.x = VB.x; this.y = VB.y; this.set('return'); } }
+        break;
+      }
+      case 'return':
+        this.z = 900 * (1 - clamp(st / VV.back) ** 2);
+        if (st >= VV.back) { this.z = 0; shake = .3; this.puff(this.x, this.y, 18); this.walkOn(1); }
+        break;
+      // ---- 33%: lights out, backstab ----
+      case 'stab': {
+        const t1 = VS.dark, t2 = t1 + VS.wait, t3 = t2 + VS.dash, t4 = t3 + VS.hold, t5 = t4 + VS.light;
+        if (st >= t2 && !this.stab) {
+          const f = player.face, side = Math.abs(f.x) < .5 ? (this.x < player.x ? -1 : 1) * 30 : 0;   // just behind, a bit to the side so both stay visible
+          const bx = clamp(player.x - f.x * 38 + side, W + 30, A.w - W - 30), by = clamp(player.y - f.y * 26 + 4, W + 70, A.h - W - 10);
+          this.stab = { fx: this.x, fy: this.y, bx, by, hit: false };
+        }
+        if (this.stab) {
+          const k = easeOut(clamp((st - t2) / VS.dash)), s = this.stab;
+          this.x = s.fx + (s.bx - s.fx) * k; this.y = s.fy + (s.by - s.fy) * k; this.face(player.x);
+          if (st >= t3 && !s.hit) {
+            // always costs a heart, but never the last half heart: the backstab can't end the run on its own
+            s.hit = true; const n = Math.min(VS.damage, player.hp - 1);
+            if (n > 0) { player.hp -= n; pops.push({ x: player.x, y: player.y - 24, t: .9, txt: '-' + n / 2, col: '#ff6b5a' }); }
+            this.flash = .35; shake = .4; this.slash = { x: player.x, y: player.y - 16, t: .3, dir: this.dir };
+          }
+        }
+        if (st >= t5) { player.inv = 1; this.walkOn(.8); }
+        break;
+      }
+    }
+    if (this.slash && (this.slash.t -= dt) <= 0) this.slash = null;
+    if (!this.gone && this.state !== 'strike') {
+      const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
+      if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
+    }
+  },
+  walkOn(t = 1) { this.walkT = t + Math.random() * (VB.walkTime[1] - VB.walkTime[0]) + VB.walkTime[0] - 1; this.dest = null; this.set('walk'); },
+  nextVolley() {
+    // a new safe lane every round: not the lane you're standing in, not last round's
+    const cur = laneOf(player.y); let s;
+    do s = Math.random() * VV.lanes | 0; while (s === cur || s === this.prevSafe);
+    this.safe = this.prevSafe = s; this.fired = false; this.set('volley');
+  },
+  pose() {
+    return { aim: 'pistolAim', burst: 'pistolAim', throw: 'clasp', snipe: 'sniper', leave: 'sniperShoulder', return: 'sniperShoulder', strike: 'clasp', smoke: 'clasp' }[this.state] || 'pistol';
+  },
+  // telegraphs on the floor, drawn under everyone
+  drawMarker() {
+    const S = VB.snipe;
+    if (this.state === 'aim') {
+      const m = this.muzzle(), k = clamp(this.st / VB.pistol.aim);
+      ctx.strokeStyle = `rgba(255,40,50,${.25 + k * .5})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(this.aimA) * 1400, m.y + Math.sin(this.aimA) * 1400); ctx.stroke();
+    }
+    if (this.state === 'snipe') {
+      const m = this.muzzle(), lock = this.st >= S.track, blink = lock && (now * 20 | 0) % 2;
+      ctx.strokeStyle = lock ? (blink ? '#fff' : '#ff2a3a') : 'rgba(255,40,50,.6)'; ctx.lineWidth = lock ? 3 : 2;
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + Math.cos(this.aimA) * 1400, m.y + Math.sin(this.aimA) * 1400); ctx.stroke();
+    }
+    if (this.state === 'strike') {
+      const k = clamp(this.st / VB.vanish.windup), r = VB.vanish.radius;
+      ctx.fillStyle = `rgba(232,67,79,${.12 + k * .2})`; ctx.beginPath(); ctx.ellipse(this.tgt.x, this.tgt.y, r, r * .55, 0, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#e8434f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(this.tgt.x, this.tgt.y, r * k, r * .55 * k, 0, 0, TAU); ctx.stroke();
+    }
+    if (this.state === 'return') {
+      const k = clamp(this.st / VV.back);
+      ctx.fillStyle = `rgba(0,0,0,${.2 + k * .3})`; ctx.beginPath(); ctx.ellipse(this.x, this.y, 30 * k + 10, (30 * k + 10) * .35, 0, 0, TAU); ctx.fill();
+    }
+    if (this.state === 'volley') this.drawVolley();
+  },
+  drawVolley() {
+    const st = this.st, firing = st >= VV.aim && st < VV.aim + VV.fire, k = clamp(st / VV.aim), x0 = W, x1 = A.w - W - 30;
+    const inn = clamp(st / .3);
+    for (let i = 0; i < VV.lanes; i++) {
+      const y = W + i * laneH, cy = y + laneH / 2;
+      if (i === this.safe) {
+        ctx.fillStyle = `rgba(120,255,160,${.16 + .08 * Math.sin(now * 8)})`; ctx.fillRect(x0, y + 3, A.w - W - x0, laneH - 6);
+        ctx.strokeStyle = '#7dffa8'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.strokeRect(x0 + 2, y + 4, A.w - W - x0 - 4, laneH - 8); ctx.setLineDash([]);
+        txt('SAFE', A.w - W - 40, cy + 6, { font: '700 14px Silkscreen, monospace', fill: '#9fffbf' });
+        continue;
+      }
+      if (firing) {
+        const f = 1 - (st - VV.aim) / VV.fire;
+        ctx.fillStyle = `rgba(255,60,70,${.55 * f})`; ctx.fillRect(x0, y + 4, x1 - x0, laneH - 8);
+        ctx.fillStyle = `rgba(255,240,240,${f})`; ctx.fillRect(x0, cy - 4, x1 - x0, 8);
+      } else if (st < VV.aim) {
+        ctx.fillStyle = `rgba(255,40,50,${.05 + k * .12})`; ctx.fillRect(x0, y + 4, x1 - x0, laneH - 8);
+        const blink = k > .75 && (now * 16 | 0) % 2;
+        ctx.strokeStyle = blink ? '#fff' : `rgba(255,40,50,${.4 + k * .5})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x1, cy); ctx.stroke();
+      }
+      // the sniper, crouched against the right wall
+      if (st < VV.aim + VV.fire + VV.gap * .6) {
+        const sx = A.w - W - 6 + (1 - inn) * 40;
+        ctx.save(); ctx.translate(sx, cy);
+        ctx.fillStyle = '#0d0d12'; ctx.beginPath(); ctx.ellipse(-8, 6, 11, 14, 0, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(-8, -12, 8, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#26262e'; ctx.fillRect(-34, -3, 30, 4); ctx.fillRect(-22, -7, 10, 3);
+        ctx.fillStyle = '#ff2a3a'; ctx.fillRect(-36, -3, 3, 4);
+        ctx.fillStyle = '#e8434f'; ctx.fillRect(-12, -14, 7, 2);
+        if (firing) { ctx.fillStyle = '#fff4c0'; ctx.beginPath(); ctx.arc(-38, -1, 8, 0, TAU); ctx.fill(); }
+        ctx.restore();
+      }
+    }
+    if (st < VV.aim) txt('GET TO THE SAFE LANE', A.w / 2, 112, { font: '700 16px Silkscreen, monospace', fill: '#9fffbf', a: .75 + .25 * Math.sin(now * 8) });
+    txt(`VOLLEY ${this.round + 1}/${VV.rounds}`, A.w / 2, 92, { font: '700 12px Silkscreen, monospace', fill: '#ff8a8a' });
+  },
   draw() {
-    const { x, y, scale: s } = this, fade = this.down ? clamp(1 - this.down / 1.5) : 1;
+    const { x, y, z, scale: s } = this, fade = (this.down ? clamp(1 - this.down / 1.5) : 1) * this.alpha;
+    for (const p of smoke) { ctx.fillStyle = `rgba(150,150,160,${.5 * clamp(1 - p.t / p.life)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill(); }
+    if (fade <= 0.01 || z > 700) return;
     ctx.save(); ctx.globalAlpha = fade;
-    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 10 * s, 0, 0, TAU); ctx.fill();
-    ctx.translate(x, y); ctx.rotate(this.lean * .06);
-    drawGraycen(ctx, 0, 0, s, now, this.hitT, 0, VB.pose);
+    const sh = 1 - Math.min(z, 600) / 600 * .7;
+    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s * sh, 10 * s * sh, 0, 0, TAU); ctx.fill();
+    // ghost trail while dashing in for the backstab
+    if (this.state === 'stab' && this.stab && !this.stab.hit) {
+      const sb = this.stab;
+      for (let i = 1; i <= 4; i++) { const k = clamp((this.st - VS.dark - VS.wait) / VS.dash) - i * .12; if (k < 0) continue;
+        ctx.save(); ctx.globalAlpha = .18 * fade; ctx.translate(sb.fx + (sb.bx - sb.fx) * easeOut(k), sb.fy + (sb.by - sb.fy) * easeOut(k)); ctx.scale(this.dir, 1); drawGraycen(ctx, 0, 0, s, now, 0, 0, 'clasp'); ctx.restore(); }
+    }
+    ctx.translate(x, y - z); ctx.rotate(this.lean * .06); ctx.scale(this.dir, 1);
+    drawGraycen(ctx, 0, 0, s, now, this.hitT, 0, this.pose());
     ctx.restore();
+    if (this.state === 'throw' && this.st > .1) {   // knives fanned in his hand before the throw
+      for (let i = 0; i < 3; i++) { ctx.save(); ctx.translate(x + this.dir * 20, y - 110 * s); ctx.rotate(-.6 + i * .6 + Math.sin(now * 20) * .05); ctx.fillStyle = '#dfe6ee'; poly(ctx, [0, -2, 16, 0, 0, 2]); ctx.restore(); }
+    }
+  },
+  // drawn over everything: shot beams, slashes, the blackout
+  drawFx() {
+    if (this.beam) {
+      const b = this.beam, k = b.t / .25;
+      ctx.strokeStyle = `rgba(255,60,70,${k})`; ctx.lineWidth = VB.snipe.width * k + 2;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(b.a) * 1400, b.y + Math.sin(b.a) * 1400); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(b.a) * 1400, b.y + Math.sin(b.a) * 1400); ctx.stroke();
+    }
+    if (this.state === 'stab') {
+      const st = this.st, t1 = VS.dark, t2 = t1 + VS.wait, t3 = t2 + VS.dash, t4 = t3 + VS.hold, t5 = t4 + VS.light;
+      const d = st < t1 ? st / t1 : st < t4 ? 1 : clamp(1 - (st - t4) / VS.light);
+      ctx.fillStyle = `rgba(2,2,6,${.95 * d})`; ctx.fillRect(0, 0, A.w, A.h);
+      // only his sunglasses catch the light in the dark
+      if (st > t1 * .7 && st < t2) {
+        const blink = (st - t1) % .5 < .4, hx = this.x, hy = this.y - 168 * this.scale;
+        if (blink) { ctx.fillStyle = '#d9b45a'; ctx.fillRect(hx - 10, hy, 20, 2); ctx.fillStyle = '#fff'; ctx.fillRect(hx - 6, hy + 2, 3, 2); ctx.fillRect(hx + 4, hy + 2, 3, 2); }
+      }
+      if (st >= t2 && st < t4 + VS.light) {   // the dash and the stab, lit only around the player
+        const g = ctx.createRadialGradient(player.x, player.y - 20, 10, player.x, player.y - 20, 110);
+        g.addColorStop(0, `rgba(255,255,255,${.12 * d})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(player.x - 120, player.y - 140, 240, 240);
+        if (d > .5) { ctx.save(); ctx.globalAlpha = d; if (this.y < player.y) { this.draw(); player.draw(); } else { player.draw(); this.draw(); } ctx.restore(); }
+      }
+      if (this.stab && this.stab.hit && st < t3 + .25) { ctx.fillStyle = `rgba(200,10,20,${.45 * (1 - (st - t3) / .25)})`; ctx.fillRect(0, 0, A.w, A.h); }
+      if (st > t1 && st < t4) txt('LIGHTS OUT', A.w / 2, A.h / 2 - 120, { font: '700 22px Silkscreen, monospace', fill: '#e8434f', a: clamp((st - t1) * 3) * .9 });
+    }
+    if (this.slash) {
+      const sl = this.slash, k = sl.t / .25;
+      ctx.strokeStyle = `rgba(255,255,255,${clamp(k)})`; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(sl.x, sl.y, 34, -2.4 * sl.dir, -2.4 * sl.dir + 2.2 * sl.dir, sl.dir < 0); ctx.stroke();
+    }
   },
   drawHud() {
     const bw = 560, bx = (A.w - bw) / 2, by = 54;
@@ -953,6 +1209,7 @@ const graycen = {
     ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
     ctx.fillStyle = '#4a1a1e'; ctx.fillRect(bx, by, bw, 10);
     ctx.fillStyle = '#e8434f'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * VV.at - 1, by, 2, 10); ctx.fillRect(bx + bw * VS.at - 1, by, 2, 10);   // breakpoints
     const banner = this.down && this.down < 2.5 ? ['TARGET DOWN', '#ffc94a'] : player.dead ? ['ASSASSINATED', '#ff6b5a'] : null;
     if (banner) {
       ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
@@ -960,8 +1217,28 @@ const graycen = {
     }
   }
 };
-function updateShots() {}
-function drawShots() {}
+function updateShots(dt) {
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i]; s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.x < W || s.x > A.w - W || s.y < W || s.y > A.h - W) { shots.splice(i, 1); continue; }
+    if (!player.dead && Math.hypot(player.x - s.x, player.y - 12 - s.y) < s.r + player.r * .8) { player.hurt(s.dmg); shots.splice(i, 1); }
+  }
+}
+function drawShots() {
+  for (const s of shots) {
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
+    if (s.kind === 'knife') {
+      ctx.fillStyle = '#0006'; ctx.fillRect(-10, 12, 20, 3);
+      ctx.fillStyle = '#2b2b33'; ctx.fillRect(-11, -2, 7, 4);
+      ctx.fillStyle = '#dfe6ee'; poly(ctx, [-4, -3, 12, 0, -4, 3]);
+    } else {
+      ctx.fillStyle = 'rgba(255,40,60,.4)'; ctx.fillRect(-16, -3, 16, 6);
+      ctx.fillStyle = '#ff3b4e'; ctx.beginPath(); ctx.arc(0, 0, s.r + 1.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffe0e0'; ctx.beginPath(); ctx.arc(0, 0, s.r * .45, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
 
 const waves = [], splash = [], ripples = [];
 let shake = 0;
@@ -1575,6 +1852,11 @@ function enterLobby() {
   // health carries over while a full run is still going (the heart drops heal you); otherwise you start full
   if (!(run && !run.end)) player.hp = CFG.player.maxHp;
 }
+function restartFight() {
+  clearFx(); B.reset(); cleared = 0; exitL = exitR = 0;
+  player.hp = CFG.player.maxHp; player.dead = 0; player.inv = 1; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 };
+  pops.push({ x: A.w / 2, y: A.h / 2, t: 1.2, txt: 'TRY AGAIN', col: '#ffc94a' });
+}
 function enterIntro(id = lobbyTarget()) { introBoss = id; scene = 'intro'; clearFx(); introT = 0; }
 function enterBoss(id = 'tidebreaker', mode = 'full') {
   const keepHp = run && !run.end && run.mode === 'full' && mode === 'full' && run.kills.length && !run.cur;
@@ -1631,7 +1913,7 @@ function draw() {
     }
     B.drawMarker(); drawWaves(); drawDrops();
     if (!B.airborne && B.y < player.y) { B.draw(); player.draw(); } else { player.draw(); B.draw(); }
-    drawShots(); drawSplash();
+    drawShots(); drawSplash(); B.drawFx?.();
     ctx.restore();
   } else player.draw();
   ctx.fillStyle = '#ffe9a8';

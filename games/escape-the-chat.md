@@ -50,13 +50,13 @@ Main pieces in the script, top to bottom:
 - Boss select console: `CONSOLE` / `drawConsole()` on the right wall in the lower part of the room. `E` → pick a boss → `pickBoss()`
   teleports straight into that fight (no intro) as a `boss` run. Those times only go on the boss records.
 - Runs: `enterBossRun(id, mode)` / `killBoss(id)` / `drawTimer()`. Real time; each boss is timed from entering its room
-  until it dies (`run.splits`), a full run also has the total. Dying or `R` drops the run; pausing doesn't stop the timer. Back in the lobby the
+  until it dies (`run.splits`), a full run also has the total. Dying restarts the current fight at full health with the timer still running (`restartFight()`); `R` drops the run; pausing doesn't stop the timer. Back in the lobby the
   `submit` menu asks for a name: a full run uploads the total and every boss time, a boss run only its boss time.
   Server side is `/api/etc/*` in `worker/index.js` (tables `etc_runs` and `etc_times` in `schema.sql`).
 - Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
   (with a `minMs` = fastest realistic kill), and call `killBoss('<id>')` when it dies. A new boss list gets a fresh
   leaderboard (times are stored per `route`), since times with more bosses aren't comparable.
-  When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 2).
+  When a balance change makes old times unfair, raise `CFG.run.version` and `ETC_VERSION` together (now 3: raised when Graycen got his attacks).
 - Anti-cheat: the Worker hands out a random single-use run token and notes the server time each boss fight starts
   (`/run/start`, `/run/enter`); each kill (`/run/kill`) is rejected if the boss time differs from the Worker's clock by
   more than 4 s or is under that boss's minimum, and the full-run total is checked the same way. Names: 1–20 letters/numbers/space/`._-`. Rate limited per IP.
@@ -78,8 +78,14 @@ Main pieces in the script, top to bottom:
   left door ("Back to start", the run continues and the lobby door then leads to the next boss) and, mid full run, a
   right door to the next boss. Health carries over between bosses in a full run.
 - Graycen (`graycen`, `drawGraycen()`, `CFG.vibe`, room `vibe`, `drawVibeIntro()`): skinny and lanky, medium-brown hair parted in the middle and swept to both sides,
-  sharply defined beard and a separate moustache with a small gap at the mouth corners, white suit, shield sunglasses. No attacks yet (to be designed),
-  he just walks around. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
+  sharply defined beard and a separate moustache with a small gap at the mouth corners, white suit, shield sunglasses.
+  Fight (all numbers in `CFG.vibe`): walks for a moment, then one of four moves, never the same twice in a row:
+  pistol (laser sight, then a 3-round burst), knife fan, smoke bomb (vanishes, reappears behind you with a red ring,
+  slashes) and a tracking sniper laser that freezes, blinks, then fires down the line. Breakpoints are marked on his bar:
+  at 66% (`volley`) he leaps out, and snipers on the right wall aim at every horizontal lane but one (green, "SAFE");
+  three rounds, a new safe lane each time (never the one you're in or the last one). At 33% (`backstab`) the lights go
+  out, only his sunglasses glint, he dashes in behind you and stabs for one heart. It never takes the last half heart,
+  so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
 - Test key `9`: instantly kills the boss in the room. It marks the run as a TEST RUN, which can't be uploaded.
