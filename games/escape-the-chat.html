@@ -463,6 +463,29 @@ function makeRoom(th) {
   });
   return cnv;
 }
+// Things on the floor you can't walk through (bullets still fly over them), per room. Same boxes as the room art.
+const CRATES = [[90, 120], [130, 120], [810, 470], [850, 470], [810, 430]];   // Graycen's room, 38 x 34 each
+const SOLIDS = {
+  vibe: CRATES.map(([x, y]) => ({ x, y, w: 38, h: 34 })),
+  nispy: [{ x: W + 10, y: W + 6, w: 230, h: 46 }, { x: A.w - W - 250, y: W + 6, w: 240, h: 46 }]   // prep counter, range
+};
+const roomSolids = () => scene === 'boss' ? SOLIDS[BOSSES[bossId].room] || [] : [];
+// push something standing at (o.x, o.y) with radius r out of a box, along the shortest way out
+function pushOut(o, r, box) {
+  const x0 = box.x - r, x1 = box.x + box.w + r, y0 = box.y - r, y1 = box.y + box.h + r * .4;
+  if (o.x > x0 && o.x < x1 && o.y > y0 && o.y < y1) {
+    const dl = o.x - x0, dr = x1 - o.x, dt = o.y - y0, dd = y1 - o.y, m = Math.min(dl, dr, dt, dd);
+    if (m === dd) o.y = y1; else if (m === dt) o.y = y0; else if (m === dl) o.x = x0; else o.x = x1;
+  }
+}
+// does walking in a straight line from (ax, ay) to (bx, by) with radius r run into a solid?
+function pathBlocked(ax, ay, bx, by, r) {
+  for (let i = 0; i <= 24; i++) {
+    const x = ax + (bx - ax) * i / 24, y = ay + (by - ay) * i / 24;
+    if (roomSolids().some(b => x > b.x - r && x < b.x + b.w + r && y > b.y - r && y < b.y + b.h + r * .4)) return true;
+  }
+  return false;
+}
 const corners = [[W + 30, W + 30], [A.w - W - 30, W + 30], [W + 30, A.h - W - 30], [A.w - W - 30, A.h - W - 30]];
 const ROOMS = {
   lobby: makeRoom({ seed: 7, grout: '#2a2028', tiles: ['#2e2530', '#332a35', '#2b2230', '#30272f'], wall: '#4a3540', brick: '#5e4450', light: '#ffc94a', torches: corners.filter(p => p[0] < A.w / 2) }),
@@ -473,7 +496,7 @@ const ROOMS = {
     // concrete floor, steel walls, red emergency lights, a few crates
     seed: 11, grout: '#16181d', tiles: ['#262931', '#2a2d35', '#23262d', '#2c2f37'], wall: '#33363f', brick: '#454954', light: '#e8434f', torches: corners,
     extra: (f) => {
-      for (const [x, y] of [[90, 120], [130, 120], [810, 470], [850, 470], [810, 430]]) {
+      for (const [x, y] of CRATES) {
         f.fillStyle = '#4a3a2a'; f.fillRect(x, y, 38, 34); f.fillStyle = '#5c4834'; f.fillRect(x + 3, y + 3, 32, 28);
         f.strokeStyle = '#3a2c1f'; f.lineWidth = 2; f.beginPath(); f.moveTo(x + 3, y + 3); f.lineTo(x + 35, y + 31); f.moveTo(x + 35, y + 3); f.lineTo(x + 3, y + 31); f.stroke();
       }
@@ -566,6 +589,7 @@ const player = {
     }
     this.x = clamp(this.x, W + this.r, A.w - W - this.r);
     this.y = clamp(this.y, W + this.r, A.h - W - this.r);
+    for (const b of roomSolids()) pushOut(this, this.r, b);   // crates, counters
     this.cool -= dt; this.recoil = Math.max(0, this.recoil - dt * 30);
     while (this.cool <= 0) { this.cool += 1 / weapon().fireRate; this.shoot(); }
   },
@@ -1242,7 +1266,11 @@ const graycen = {
       last: null, n: 0, tgt: null, beam: null, phase1: false, phase2: false, round: 0, safe: -1, prevSafe: -1, flash: 0, stab: null });
     shots.length = smoke.length = 0;
   },
-  spot() { const m = 110; return { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) }; },
+  spot() {   // somewhere he can walk to in a straight line without going through a crate
+    const m = 110; let p;
+    for (let i = 0; i < 30; i++) { p = { x: m + Math.random() * (A.w - 2 * m), y: m + 30 + Math.random() * (A.h - 2 * m - 80) }; if (!pathBlocked(this.x, this.y, p.x, p.y, 20)) break; }
+    return p;
+  },
   hit(b) {
     if (this.down || this.gone) return false;
     this.hp = Math.max(0, this.hp - b.dmg); this.hitT = .07;
@@ -1376,6 +1404,7 @@ const graycen = {
       }
     }
     if (this.slash && (this.slash.t -= dt) <= 0) this.slash = null;
+    if (!this.z) for (const b of roomSolids()) pushOut(this, 18, b);
     if (!this.gone && this.state !== 'strike' && this.state !== 'follow') {
       const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
       if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
@@ -1773,15 +1802,7 @@ const PROPS = [
   { id: 'bossboard', box: BOSSBOARD, label: 'Boss records  [E]', near: 0 },
   { id: 'console', box: CONSOLE, label: 'Boss select  [E]', near: 0, above: true }
 ];
-function propsCollide() {
-  for (const { box } of PROPS) {
-    const r = player.r, x0 = box.x - r, x1 = box.x + box.w + r, y0 = box.y - r, y1 = box.y + box.h + r * .4;
-    if (player.x > x0 && player.x < x1 && player.y > y0 && player.y < y1) {
-      const dl = player.x - x0, dr = x1 - player.x, dt = player.y - y0, dd = y1 - player.y, m = Math.min(dl, dr, dt, dd);
-      if (m === dd) player.y = y1; else if (m === dt) player.y = y0; else if (m === dl) player.x = x0; else player.x = x1;
-    }
-  }
-}
+function propsCollide() { for (const { box } of PROPS) pushOut(player, player.r, box); }
 const isNear = box => player.x > box.x - 30 && player.x < box.x + box.w + 30 && player.y > box.y - 50 && player.y < box.y + box.h + 50;
 // the prop the player is standing at, if any (closest one wins)
 const propDist = ({ box: b }) => Math.hypot(player.x - (b.x + b.w / 2), player.y - (b.y + b.h / 2));

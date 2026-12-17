@@ -97,6 +97,10 @@ Main pieces in the script, top to bottom:
   black arm sleeves, a black watch, a gyuto knife. Poses: `low` (idle), `cross`, `raise`, `point`. Intro: a kitchen
   after close with pans on a rail; the range flares as he folds his arms. When he gets a fight, add him to
   `CFG.run.bosses` and `ETC_BOSSES` in the worker and drop him from `CFG.preview`.
+- Solid floor props: `SOLIDS` lists boxes per room that you can't walk through (Graycen's crates, `CRATES`; Nispy's
+  prep counter and range). `pushOut()` keeps the player (and the lobby props, via `propsCollide()`) out of them;
+  Graycen's walk targets avoid them (`pathBlocked()`) and he's pushed out after a smoke vanish. Bullets, shots and the
+  sniper volleys ignore them.
 - Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
   slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
   Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
