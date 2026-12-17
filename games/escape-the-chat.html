@@ -134,14 +134,24 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyE' && scene === 'lobby' && !trans) { const p = nearProp(); if (p) { e.preventDefault(); setMenu(p.id); return; } }
-  if (e.code === 'Escape' && scene !== 'lobby') { dropRun(); go(enterLobby); }
+  if (e.code === 'Escape') { e.preventDefault(); setPaused(!paused); return; }
+  if (paused) return;
+  // R: back to the starter room (ends the current run)
+  if (e.code === 'KeyR' && scene !== 'lobby' && !trans) { e.preventDefault(); dropRun(); go(enterLobby); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys.delete(MAP[e.code]); });
 addEventListener('blur', () => {
   keys.clear(); paused = true; ov.hidden = false;
   ov.firstChild.innerHTML = '<b>Click to play</b>' + (run && !run.end ? '<span>The run timer keeps running</span>' : '');
 });
-ov.addEventListener('click', () => { ov.hidden = true; paused = false; cv.focus(); last = performance.now(); });
+ov.addEventListener('click', () => setPaused(false));
+// Esc pauses. A run's timer is real time and keeps going while paused (the server checks it against its own clock).
+function setPaused(p) {
+  paused = p; ov.hidden = !p; keys.clear();
+  if (p) ov.firstChild.innerHTML = '<b>Paused</b><span>Esc or click to resume · R to go back to the start' +
+    (run && !run.end ? '<br>The run timer keeps running' : '') + '</span>';
+  else { cv.focus(); last = performance.now(); }
+}
 cv.addEventListener('click', () => { if (scene === 'intro') endIntro(); });
 
 // ---------- Helpers ----------
@@ -848,7 +858,7 @@ const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
 const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
 const BOARD = { x: 520, y: W - 6, w: 168, h: 92 };
 const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 92 };
-const CONSOLE = { x: A.w - W - 44, y: 150, w: 44, h: 66 };   // on the right wall, just above the door
+const CONSOLE = { x: A.w - W - 44, y: 440, w: 44, h: 66 };   // on the right wall, in the lower part of the room
 const PROPS = [
   { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
   { id: 'rack', box: RACK, label: 'Gun rack  [E]', near: 0 },

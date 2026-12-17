@@ -27,7 +27,7 @@ Everything tunable is in the `CFG` object at the top of the script:
 Main pieces in the script, top to bottom:
 
 - Input: WASD / arrows to move (8 directions), the gun fires on its own in the facing direction.
-  `E` opens the wardrobe / gun rack when standing at it, `Space` skips the boss intro, `Esc` goes back to the first room.
+  `E` opens the wardrobe / gun rack when standing at it, `Space` skips the boss intro, `Esc` pauses (`setPaused()`), `R` goes back to the first room.
 - `drawGomel()` / `gomelBody()` — the boss sprite, drawn with canvas paths. Only the `painted` style is used
   (`gomelStyle`); the other styles (comic, pixel, chibi, tide) are still in the code but unused.
 - `drawWave()` / `drawIntro()` — the boss intro card (tidal wave, "GOMEL / THE TIDEBREAKER").
@@ -47,10 +47,10 @@ Main pieces in the script, top to bottom:
 - Scenes: `lobby` → (door) → `intro` → `boss`. `go(fn)` does the fade between them.
 - Leaderboards: `BOARD` / `drawBoard()` ("LEADERBOARD", full runs, top 3; `E` opens the top 10) and `BOSSBOARD` /
   `drawBossBoard()` ("BOSS RECORDS", the single fastest kill of each boss). Names come from `CFG.run.names`.
-- Boss select console: `CONSOLE` / `drawConsole()` on the right wall above the door. `E` → pick a boss → `pickBoss()`
+- Boss select console: `CONSOLE` / `drawConsole()` on the right wall in the lower part of the room. `E` → pick a boss → `pickBoss()`
   teleports straight into that fight (no intro) as a `boss` run. Those times only go on the boss records.
 - Runs: `enterBossRun(id, mode)` / `killBoss(id)` / `drawTimer()`. Real time; each boss is timed from entering its room
-  until it dies (`run.splits`), a full run also has the total. Dying or `Esc` drops the run. Back in the lobby the
+  until it dies (`run.splits`), a full run also has the total. Dying or `R` drops the run; pausing doesn't stop the timer. Back in the lobby the
   `submit` menu asks for a name: a full run uploads the total and every boss time, a boss run only its boss time.
   Server side is `/api/etc/*` in `worker/index.js` (tables `etc_runs` and `etc_times` in `schema.sql`).
 - Adding a boss to the run: add its id to `CFG.run.bosses` here **and** to `ETC_BOSSES` in `worker/index.js`
