@@ -72,8 +72,9 @@ Main pieces in the script, top to bottom:
 
 - Bosses are registered in `BOSSES` (entity, room, intro, door colours). An entity has `reset / update / draw /
   drawMarker / drawHud / hit / kill`, `cx / cy / r`, `y`, `airborne`, `down`. `B` is the boss in the current room.
-- Order of a full run: `CFG.run.bosses` = Tidebreaker → `vibe` (Graycen phase 1, The Vibe Assassin). Keep it in step
-  with `ETC_BOSSES` in the worker. Changing the list starts a fresh full-run board; per-boss records are kept.
+- Order of a full run: `CFG.run.bosses` = Tidebreaker → `vibe` (Graycen phase 1, The Vibe Assassin) → `poop`
+  (Apoopey & Doodoofeenee). Keep it in step with `ETC_BOSSES` in the worker. Changing the list starts a fresh full-run
+  board (the route string changes); per-boss records are kept because `ETC_VERSION` stays the same.
 - When a boss dies `bossDefeated(id)` drops `CFG.drops.hearts` hearts (each heals one heart) and, after 1.2 s, opens a
   left door ("Back to start", the run continues and the lobby door then leads to the next boss) and, mid full run, a
   right door to the next boss. Health carries over between bosses in a full run.
@@ -88,8 +89,19 @@ Main pieces in the script, top to bottom:
   so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
+- Apoopey & Doodoofeenee (`duo`, `drawPoop()`, `CFG.poop`, room `poop`, `drawPoopIntro()`): two poops with one shared
+  health bar (`duo.hp`); bullets hit either body (`POOP_BOX`). Apoopey is big and dark with a bowler hat, angry brows and a
+  corn kernel; Doodoofeenee is smaller and caramel with a curled tip, a pink bow, lashes and red lips. Poses: `idle`,
+  `strain`, `throw`, `dash`. `drawStink()` adds the stink lines and flies. They take turns attacking:
+  Apoopey's plop (leaps onto your spot, splat, leaves a puddle that slows you, `B.slowAt()`) and gas (stink clouds that
+  drift after you); Doodoofeenee's nugget spray (fan of nuggets, kind `nugget` in `shots`) and skid (dash line, dash,
+  a skid mark that hurts for a moment). At 50% (`flush`) both leap out and the floor becomes a toilet flush: you're pulled
+  to the drain (it hurts and throws you back out) while three spiral arms of nuggets spin out, with gaps to slip through.
+  At 25% (`frenzy`, "DIARRHEA MODE!") everything is faster, the spray fires twice and they stop taking turns.
+  The duo draws itself and the player sorted by height (`B.drawAll`). Intro: restroom, they burst out of the toilet,
+  subtitle "Somebody smell like shiiiii-i-i-i-i-i" (intro is a bit longer, `introLen` in `BOSSES`).
 - Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
-  slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
+  slot; Graycen: "Girls underwear", pants slot; Apoopey & Doodoofeenee: "Poop tee", shirt slot, drawn with `drawPoopPrint()`). Until it's picked up, its wardrobe slot shows as a locked "???".
   Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
   Picking one up plays `drawItemShow()`: the player holds it overhead with light rays and an "ITEM UNLOCKED!" banner
   for `ITEM_SHOW` seconds (they can't move meanwhile).
