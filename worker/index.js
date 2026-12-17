@@ -169,7 +169,8 @@ async function leaderboard(env) {
 // minMs = the fastest that boss can realistically be killed (Gomel: 1876 hp / 80 dps with the SMG ≈ 23.5 s).
 const ETC_BOSSES = [
   { id: "tidebreaker", minMs: 21000 },
-  { id: "vibe", minMs: 30000 }          // Graycen: 1800 hp / 80 dps ≈ 22.5 s, plus ~12 s where he can't be hit (volleys, backstab)
+  { id: "vibe", minMs: 30000 },         // Graycen: 1800 hp / 80 dps ≈ 22.5 s, plus ~12 s where he can't be hit (volleys, backstab)
+  { id: "poop", minMs: 33000 }          // Apoopey & Doodoofeenee: 2200 shared hp / 80 dps ≈ 27.5 s, plus ~9 s of the flush where they're gone
 ];
 // Raise ETC_VERSION (and CFG.run.version in the game) when a change makes old times unfair: that starts fresh boards.
 // v1 = Gomel with 2680 hp, v2 = 1876 hp and the rolling enrage phase.
