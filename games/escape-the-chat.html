@@ -517,6 +517,7 @@ const player = {
     // dying in a boss fight restarts that fight; the run and its timer keep going
     if (this.dead) { this.dead += dt; if (this.dead > 2.5) go(scene === 'boss' && !cleared ? restartFight : enterLobby); return; }
     if (scene === 'boss' && B.frozen) return;
+    if (itemShow) { if ((itemShow.t += dt) > ITEM_SHOW) itemShow = null; return; }   // holding up a new item
     let dx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
     let dy = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
     if (dx || dy) {
@@ -546,6 +547,8 @@ const player = {
 
 // Gomel: wanders slowly, then leaps and slams 3 times. Each slam sends out a ring wave with one gap.
 const G = CFG.gomel, WV = CFG.wave, EN = G.enrage;
+// hitboxes in sprite units (scaled by the boss's scale): top = feet to top of head, hw = half the body's width
+const GOMEL_BOX = { top: 170, hw: 62 }, GRAYCEN_BOX = { top: 205, hw: 21 };
 const gomel = {
   x: G.x, y: G.y, scale: G.scale, maxHp: G.hp, hp: G.hp, z: 0, squash: 0, walk: 0,
   state: 'wander', st: 0, wanderT: 3, dest: null, from: null, tgt: null, slamN: 0,
@@ -554,6 +557,8 @@ const gomel = {
   get cx() { return this.x; }, get cy() { return this.ball ? this.y - EN.radius : this.y - this.z - 82 * this.scale; },
   get r() { return this.ball ? EN.radius : 46 * this.scale; },
   get airborne() { return this.z > 30; },
+  // whole body, head to feet (the ball when rolling)
+  hitTest(b) { return this.ball ? Math.hypot(b.x - this.cx, b.y - this.cy) < EN.radius + b.r : boxHit(b, this.x, this.y - this.z - GOMEL_BOX.top * this.scale, this.y - this.z, GOMEL_BOX.hw * this.scale); },
   reset() {
     Object.assign(this, { x: G.x, y: G.y, hp: this.maxHp, z: 0, squash: 0, state: 'wander', st: 0, wanderT: 2.5, dest: null, slamN: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0, lastWave: -9 });
     waves.length = 0;
@@ -952,6 +957,7 @@ const graycen = {
   get frozen() { return this.state === 'stab'; },   // the player can't move during the backstab scene
   get gone() { return this.z > 30 || this.alpha < .5 || ['leave', 'volley', 'return', 'stab'].includes(this.state); },
   get cx() { return this.x; }, get cy() { return this.y - this.z - 80 * this.scale; }, get r() { return 30 * this.scale; },
+  hitTest(b) { return boxHit(b, this.x, this.y - this.z - GRAYCEN_BOX.top * this.scale, this.y - this.z, GRAYCEN_BOX.hw * this.scale); },   // head to feet
   reset() {
     Object.assign(this, { x: VB.x, y: VB.y, hp: this.maxHp, st: 0, dest: null, down: 0, lean: 0, state: 'walk', walkT: 1.5, z: 0, alpha: 1,
       last: null, n: 0, tgt: null, beam: null, phase1: false, phase2: false, round: 0, safe: -1, prevSafe: -1, flash: 0, stab: null });
@@ -1299,6 +1305,8 @@ function drawShots() {
 
 const waves = [], splash = [], ripples = [];
 let shake = 0;
+// a bullet against a boss's body: a box from the feet (y1) to the top of the head (y0), half-width hw
+const boxHit = (b, x, y0, y1, hw) => b.x > x - hw - b.r && b.x < x + hw + b.r && b.y > y0 - b.r && b.y < y1 + b.r;
 const angDiff = (a, b) => Math.abs(((a - b) % TAU + TAU * 1.5) % TAU - Math.PI);
 function updateWaves(dt) {
   for (let i = waves.length - 1; i >= 0; i--) {
@@ -1892,6 +1900,27 @@ const rightExit = () => cleared && run && !run.end && run.mode === 'full' && nex
 
 // hearts that drop when a boss dies: each heals one heart
 const drops = [];
+// picking up a boss's wearable: the player holds it up over their head for a moment, with an "unlocked" banner
+let itemShow = null;
+const ITEM_SHOW = 2.8;   // seconds
+function drawItemShow() {
+  const k = itemShow.t, a = clamp(k / .25) * clamp((ITEM_SHOW - k) / .35), px = player.x, py = player.y;
+  const lift = easeOut(clamp(k / .35)), iy = py - 26 - lift * 18, hy = iy + 8;
+  // light rays behind the item
+  ctx.save(); ctx.translate(px, iy); ctx.rotate(now * .8); ctx.globalAlpha = .45 * a;
+  for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.fillStyle = i % 2 ? '#ffe7a0' : '#ffc94a'; poly(ctx, [0, 0, -6, -48, 6, -48]); }
+  ctx.restore();
+  // both arms raised, holding it
+  ctx.strokeStyle = '#e8b08e'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+  for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(px + d * 9, py - 8); ctx.lineTo(px + d * 10, hy); ctx.stroke(); }
+  drawLoot(ctx, itemShow.loot.id, px, iy);
+  // banner
+  ctx.fillStyle = `rgba(10,6,14,${.82 * a})`; ctx.fillRect(0, 118, A.w, 112);
+  ctx.fillStyle = `rgba(255,201,74,${a})`; ctx.fillRect(0, 118, A.w, 3); ctx.fillRect(0, 227, A.w, 3);
+  txt('ITEM UNLOCKED!', A.w / 2, 164, { font: '700 34px Silkscreen, monospace', fill: '#ffc94a', a, glow: '#ff9a2a' });
+  txt(itemShow.loot.name.toUpperCase(), A.w / 2, 196, { font: '700 20px Silkscreen, monospace', fill: '#ffffff', a });
+  txt('wear it from the wardrobe', A.w / 2, 218, { font: '12px Silkscreen, monospace', fill: '#d8cfe0', a });
+}
 function bossDefeated(id) {
   killBoss(id);
   cleared = .001;
@@ -1914,8 +1943,7 @@ function updateDrops(dt) {
     if (d.t > .5 && !player.dead && Math.hypot(player.x - d.x, player.y - d.y) < player.r + 14) {
       if (d.loot) {
         unlock(d.loot.id);
-        pops.push({ x: d.x, y: d.y - 30, t: 2.2, txt: 'NEW: ' + d.loot.name.toUpperCase(), col: '#ffc94a' });
-        pops.push({ x: d.x, y: d.y - 12, t: 2.2, txt: 'wear it from the wardrobe', col: '#f1e6d6' });
+        itemShow = { loot: d.loot, t: 0 }; player.face = { x: 0, y: 1 };
       } else {
         player.hp = Math.min(CFG.player.maxHp, player.hp + 2);
         pops.push({ x: d.x, y: d.y - 20, t: .7, txt: '+1 ♥', col: '#ff6b7a' });
@@ -1962,7 +1990,7 @@ function endIntro() { if (!trans) go(() => enterBoss(introBoss, 'full')); }
 // ---------- Scenes ----------
 let scene = 'lobby', trans = null;
 function go(fn) { if (!trans) trans = { t: 0, fn, done: false }; }
-function clearFx() { bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = 0; shake = 0; }
+function clearFx() { itemShow = null; bullets.length = flashes.length = pops.length = waves.length = splash.length = ripples.length = shots.length = drops.length = 0; shake = 0; }
 function enterLobby() {
   // a finished run: ask for a name to put it on the leaderboard
   if (run && run.end) { doneRun = run; run = null; setTimeout(() => setMenu('submit')); }
@@ -2012,7 +2040,7 @@ function update(dt) {
     const b = bullets[i];
     b.x += b.vx * dt; b.y += b.vy * dt;
     let dead = b.x < W || b.x > A.w - W || b.y < W || b.y > A.h - W;
-    if (!dead && scene === 'boss' && Math.hypot(b.x - B.cx, b.y - B.cy) < B.r + b.r && B.hit(b)) dead = true;
+    if (!dead && scene === 'boss' && B.hitTest(b) && B.hit(b)) dead = true;
     if (dead) { flashes.push({ x: b.x, y: b.y, t: .08, spark: 1 }); bullets.splice(i, 1); }
   }
   for (const a of [flashes, pops]) for (let i = a.length - 1; i >= 0; i--) if ((a[i].t -= dt) <= 0) a.splice(i, 1);
@@ -2042,6 +2070,7 @@ function draw() {
   for (const f of flashes) { ctx.fillStyle = f.spark ? '#ff9a5a' : '#fff4c0'; ctx.beginPath(); ctx.arc(f.x, f.y, (f.spark ? 6 : 8) * (f.t / .08), 0, TAU); ctx.fill(); }
   for (const p of pops) txt(p.txt, p.x, p.y - (.6 - p.t) * 40, { font: '14px Silkscreen, monospace', fill: p.col || '#ffc94a', a: Math.min(1, p.t * 3) });
   if (scene === 'boss') B.drawHud();
+  if (itemShow) drawItemShow();
   if (run) drawTimer();
   drawHearts();
 }
