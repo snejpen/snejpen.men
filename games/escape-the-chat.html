@@ -96,7 +96,7 @@ const CFG = {
     slams: 3, crouch: .55, rise: .35, hang: .65, fall: .16, recover: .8, height: 420,
     landDamage: 2, landRadius: 100,              // 2 = one full heart
     // at 25% health he enrages: curls up into a ball and rolls around the room, sending a wave out at every wall he hits
-    enrage: { at: .25, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2, waveGap: .7 }   // waveGap: min seconds between wall waves (one wave per corner)
+    enrage: { at: .25, curl: 1, radius: 40, speed: 250, turn: .4, damage: 2, waveGap: .7 }   // waveGap: min seconds between wall waves (one wave per corner)
   },
   // shockwave from each slam: expanding ring with one gap to slip through
   wave: { speed: 230, thick: 22, gap: 150, gaps: 3, drift: [60, 110], damage: 1 },   // gap = opening width in px; damage 1 = half a heart
@@ -577,7 +577,7 @@ const gomel = {
         }
         break;
       case 'roll': {
-        const sp = Math.min(EN.maxSpeed, Math.hypot(this.vx, this.vy) + EN.accel * dt);   // slowly speeds up
+        const sp = EN.speed;   // same pace for the whole phase
         let a = Math.atan2(this.vy, this.vx);
         this.x += Math.cos(a) * sp * dt; this.y += Math.sin(a) * sp * dt;
         this.spin += sp * dt / EN.radius;
