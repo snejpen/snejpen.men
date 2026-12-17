@@ -88,6 +88,15 @@ Main pieces in the script, top to bottom:
   so it can't end a run on its own. You can't move during that scene and he can't be hit while away or in the dark. Concrete/steel room with red lights and crates; intro is a night rooftop over a city with a
   red laser sight. `drawGraycen(c, x, y, s, t, flash, spin, pose)` poses: `clasp`, `pistol` (used in the fight),
   `pistolAim`, `sniper`, `sniperShoulder` (used in the intro).
+- Nispy, The Chef (`nispy`, `drawNispy()`, `CFG.nispy`, room `nispy`, `drawNispyIntro()`): boss 3, a preview for now.
+  He has no moves and can't be hurt yet; he stands in his kitchen (red quarry tiles, steel counters, a six-burner range)
+  watching you, and the left door is open from the start. He's listed in `CFG.preview`, not in `CFG.run.bosses`, so he
+  isn't in a full run, has no timer and nothing goes to the leaderboard; the boss select console shows him as
+  "Preview · no fight yet" and plays his intro first (`BOSSES.nispy.preview`). Look: lean, backwards dark cap with the
+  snapback strap over the forehead, a thin moustache into a short chin beard, charcoal chef jacket with short sleeves,
+  black arm sleeves, a black watch, a gyuto knife. Poses: `low` (idle), `cross`, `raise`, `point`. Intro: a kitchen
+  after close with pans on a rail; the range flares as he folds his arms. When he gets a fight, add him to
+  `CFG.run.bosses` and `ETC_BOSSES` in the worker and drop him from `CFG.preview`.
 - Boss drops (`LOOT`): each boss drops its wearable the first time you beat it (Tidebreaker: goggles & snorkel, hat
   slot; Graycen: "Girls underwear", pants slot). Until it's picked up, its wardrobe slot shows as a locked "???".
   Unlocks are saved in the browser (`localStorage` key `etcUnlocks`), like the outfit.
