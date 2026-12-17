@@ -45,6 +45,6 @@ Main pieces in the script, top to bottom:
 
 ## Decisions so far
 
-- The tall hat option is called "Tall cowboy hat" (original design), not named after the cartoon character it was inspired by.
+- The tall hat option is called "Doug" in the wardrobe menu (renamed from "Tall cowboy hat" at Snej's request).
 - Graphics are smooth (not pixelated). `PIX` in the script can be raised (e.g. 3) for a pixelated look.
 - Text under the game and the "move with WASD" hint were removed on purpose.
