@@ -34,7 +34,7 @@ Main pieces in the script, top to bottom:
 - `makeRoom()` / `ROOMS` — pre-rendered floors for the first room (`lobby`) and the boss room (`tide`).
 - `player` — movement, shooting, damage (`hurt()`), invulnerability flicker.
 - `gomel` — state machine: `wander` → `crouch` → `rise` → `hang` (red landing marker) → `fall` → slam → `land`, ×3, then back to `wander`.
-  At half health (`CFG.gomel.enrage`) he enrages: `curl` (1 s) → `roll` for the rest of the fight. The ball (`drawBall()`)
+  At 25% health (`CFG.gomel.enrage.at`) he enrages: `curl` (1 s) → `roll` for the rest of the fight. The ball (`drawBall()`)
   bounces off the walls at slightly random angles, speeds up slowly, hurts on contact (1 heart), and every wall hit
   calls `gomel.wave(x, y)`, the same ring wave as a slam. Bullets still hit him while rolling.
   Bullets don't hit him while airborne.
