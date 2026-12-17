@@ -1,0 +1,50 @@
+# Escape the chat — notes for continuing work
+
+A small top-down 2D boss fight game, shown on the site at `escape-the-chat.html` (Playground menu).
+This file is not published (`.assetsignore` skips `*.md`).
+
+## Files
+
+- `escape-the-chat.html` — the site page: navbar, yellow pixel title, and an iframe that loads the game.
+  It has `<body data-no-theme>`, so the site themes (skinny / fat) don't change this page.
+- `games/escape-the-chat.html` — the whole game in one file (HTML, CSS, JS, no build step).
+  Edit this file to change the game.
+
+## How the game is laid out (games/escape-the-chat.html)
+
+Everything tunable is in the `CFG` object at the top of the script:
+
+- `arena` — fixed 960×600 room, 24px walls.
+- `player` — speed, collision radius, `maxHp` in half-hearts (6 = 3 hearts).
+- `weapons` — the gun rack: `smg` (8 shots/s, 10 dmg) and `pistol` (4 shots/s, 20 dmg). Add a new weapon here and
+  in `drawWeapon()` and it appears on the rack menu.
+- `door` — door position on the right wall of the first room.
+- `gomel` — boss: `hp` 2680, wander speed and time, slam combo timing (`crouch`, `rise`, `hang`, `fall`, `recover`),
+  number of slams, `landDamage` (2 = one heart), `landRadius` 100.
+- `wave` — the ring each slam sends out: speed, thickness, `gap` (opening width in px), `gaps` (3 openings),
+  `drift` (how far the opening near the player is shifted sideways, capped so it's always reachable), `damage` (1 = half a heart).
+
+Main pieces in the script, top to bottom:
+
+- Input: WASD / arrows to move (8 directions), the gun fires on its own in the facing direction.
+  `E` opens the wardrobe / gun rack when standing at it, `Space` skips the boss intro, `Esc` goes back to the first room.
+- `drawGomel()` / `gomelBody()` — the boss sprite, drawn with canvas paths. Only the `painted` style is used
+  (`gomelStyle`); the other styles (comic, pixel, chibi, tide) are still in the code but unused.
+- `drawWave()` / `drawIntro()` — the boss intro card (tidal wave, "GOMEL / THE TIDEBREAKER").
+- `makeRoom()` / `ROOMS` — pre-rendered floors for the first room (`lobby`) and the boss room (`tide`).
+- `player` — movement, shooting, damage (`hurt()`), invulnerability flicker.
+- `gomel` — state machine: `wander` → `crouch` → `rise` → `hang` (red landing marker) → `fall` → slam → `land`, ×3, then back to `wander`.
+  Bullets don't hit him while airborne.
+- `updateWaves()` / `drawWaves()` / `drawSplash()` — shockwave rings, splash droplets and ripples.
+- `drawHuman()` — the player: a little human in red shorts; outfit from `outfit` (hat, shirt, pants, weapon).
+  `drawTallHat()` is the very tall cowboy hat.
+- `PROPS` (wardrobe + gun rack in the first room), `MENUS` / `OPTS` — the HTML menu panel over the game.
+  Outfit and weapon choice are saved in localStorage under `etcOutfit`.
+- `drawHearts()` — the 3 pixel hearts HUD.
+- Scenes: `lobby` → (door) → `intro` → `boss`. `go(fn)` does the fade between them.
+
+## Decisions so far
+
+- The tall hat option is called "Tall cowboy hat" (original design), not named after the cartoon character it was inspired by.
+- Graphics are smooth (not pixelated). `PIX` in the script can be raised (e.g. 3) for a pixelated look.
+- Text under the game and the "move with WASD" hint were removed on purpose.

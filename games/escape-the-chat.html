@@ -25,6 +25,19 @@ canvas:focus-visible{box-shadow:0 0 0 3px var(--gold)}
 .overlay div{text-align:center;padding:20px}
 .overlay b{display:block;font:400 clamp(20px,3vw,32px) Silkscreen,monospace;color:var(--ink);margin-bottom:6px}
 .overlay span{color:var(--dim)}
+.ward{position:absolute;inset:8px;display:grid;place-items:center;background:#120d14b8;border-radius:4px}
+.ward[hidden]{display:none}
+.wpanel{display:flex;gap:18px;align-items:center;background:#1d1520;border:4px solid #4e2f19;border-radius:10px;padding:16px 20px;box-shadow:0 0 0 3px #0a070b,0 20px 50px #000a;max-width:calc(100% - 24px);max-height:calc(100% - 24px)}
+.wpanel canvas{width:min(150px,24vw);height:auto;background:#170f17;border-radius:6px}
+.wside h2{font:400 22px Silkscreen,monospace;color:var(--gold);margin:0 0 8px}
+.wsec h3{font:400 13px Silkscreen,monospace;color:var(--dim);margin:10px 0 6px}
+.wbtns{display:flex;flex-wrap:wrap;gap:6px}
+.ward button{font:400 13px Silkscreen,monospace;color:var(--ink);background:#2a1f2d;border:2px solid #4a3a45;border-radius:6px;padding:8px 12px;min-height:36px;cursor:pointer}
+.ward button:hover{background:#3a2c3e}
+.ward button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+.ward button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ward button small{display:block;font:400 11px 'Space Grotesk',sans-serif;color:var(--dim);margin-top:2px}
+.ward .wdone{margin-top:16px;width:100%;background:var(--gold);color:#1a0d05;border-color:var(--gold)}
 .bar{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:12px;color:var(--dim);font-size:14px}
 kbd{font:13px Silkscreen,monospace;background:#2a1f2d;color:var(--ink);border:1px solid #4a3a45;border-bottom-width:3px;border-radius:4px;padding:1px 6px}
 .stats{margin-left:auto;font-variant-numeric:tabular-nums}
@@ -45,6 +58,7 @@ kbd{font:13px Silkscreen,monospace;background:#2a1f2d;color:var(--ink);border:1p
 <div class="frame">
 <canvas id="c" width="960" height="600" tabindex="0" aria-label="Game arena"></canvas>
 <div class="overlay" id="ov"><div><b>Click to play</b></div></div>
+<div class="ward" id="ward" hidden><div class="wpanel" role="dialog" aria-label="Wardrobe"><canvas id="wprev" width="200" height="360"></canvas><div class="wside"><h2>Wardrobe</h2><div id="wopts"></div></div></div></div>
 </div>
 </main>
 <script>
@@ -53,10 +67,15 @@ kbd{font:13px Silkscreen,monospace;background:#2a1f2d;color:var(--ink);border:1p
 const CFG = {
   arena: { w: 960, h: 600, wall: 24 },
   player: { radius: 14, speed: 260, maxHp: 6 },   // health in half-hearts: 6 = 3 hearts
-  gun: { fireRate: 8, bulletSpeed: 720, bulletRadius: 4, damage: 10, spread: 0.03 },
+  gun: { bulletSpeed: 720 },
+  // weapons on the gun rack (fireRate = shots per second)
+  weapons: {
+    smg: { name: 'SMG', fireRate: 8, damage: 10, spread: 0.03, bulletRadius: 4 },
+    pistol: { name: 'Pistol', fireRate: 4, damage: 20, spread: 0.01, bulletRadius: 5 }
+  },
   door: { y: 300, h: 84 },
   gomel: {
-    hp: 4000, x: 480, y: 230, scale: .8,
+    hp: 2680, x: 480, y: 230, scale: .8,
     walkSpeed: 45, wanderTime: [4, 6],          // seconds of slow wandering between slam combos
     slams: 3, crouch: .55, rise: .35, hang: .65, fall: .16, recover: .8, height: 420,
     landDamage: 2, landRadius: 100               // 2 = one full heart
@@ -83,8 +102,10 @@ const easeOut = t => 1 - (1 - t) ** 3;
 const keys = new Set();
 const MAP = { KeyW: 'u', KeyA: 'l', KeyS: 'd', KeyD: 'r', ArrowUp: 'u', ArrowLeft: 'l', ArrowDown: 'd', ArrowRight: 'r' };
 addEventListener('keydown', e => {
-  if (MAP[e.code]) { keys.add(MAP[e.code]); e.preventDefault(); }
+  if (MAP[e.code] && !menu) { keys.add(MAP[e.code]); e.preventDefault(); }
   if ((e.code === 'Space' || e.code === 'Enter') && scene === 'intro') { e.preventDefault(); endIntro(); }
+  if (menu) { if (e.code === 'Escape' || e.code === 'KeyE') { e.preventDefault(); setMenu(null); } return; }
+  if (e.code === 'KeyE' && scene === 'lobby' && !trans) { const p = nearProp(); if (p) { e.preventDefault(); setMenu(p.id); return; } }
   if (e.code === 'Escape' && scene !== 'lobby') go(enterLobby);
 });
 addEventListener('keyup', e => { if (MAP[e.code]) keys.delete(MAP[e.code]); });
@@ -412,34 +433,19 @@ const player = {
     this.x = clamp(this.x, W + this.r, A.w - W - this.r);
     this.y = clamp(this.y, W + this.r, A.h - W - this.r);
     this.cool -= dt; this.recoil = Math.max(0, this.recoil - dt * 30);
-    while (this.cool <= 0) { this.cool += 1 / CFG.gun.fireRate; this.shoot(); }
+    while (this.cool <= 0) { this.cool += 1 / weapon().fireRate; this.shoot(); }
   },
   shoot() {
-    const g = CFG.gun, a = Math.atan2(this.face.y, this.face.x) + (Math.random() - .5) * g.spread * 2;
+    const g = { ...CFG.gun, ...weapon() }, a = Math.atan2(this.face.y, this.face.x) + (Math.random() - .5) * g.spread * 2;
     const mx = this.x + this.face.x * (this.r + 12), my = this.y + this.face.y * (this.r + 12);
     bullets.push({ x: mx, y: my, vx: Math.cos(a) * g.bulletSpeed, vy: Math.sin(a) * g.bulletSpeed, r: g.bulletRadius, dmg: g.damage, owner: 'player' });
     flashes.push({ x: mx, y: my, t: .06 }); this.recoil = 3;
   },
   draw() {
     if (this.dead || (this.inv > 0 && (now * 20 | 0) % 2)) return;
-    const { x, y, r, face } = this, ang = Math.atan2(face.y, face.x), bob = Math.sin(this.step) * 1.5;
-    ctx.fillStyle = '#0006'; ctx.beginPath(); ctx.ellipse(x, y + r - 2, r, r * .45, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#2b1d16'; const fs = Math.sin(this.step) * 4;
-    ctx.fillRect(x - 8, y + 6 + fs * .3, 6, 7); ctx.fillRect(x + 2, y + 6 - fs * .3, 6, 7);
-    const gun = () => {
-      ctx.save(); ctx.translate(x, y + bob); ctx.rotate(ang);
-      ctx.fillStyle = '#3c3f48'; ctx.fillRect(r - 6 - this.recoil, -4, 22, 8);
-      ctx.fillStyle = '#7b8190'; ctx.fillRect(r - 6 - this.recoil, -4, 22, 3);
-      ctx.fillStyle = '#2a2c33'; ctx.fillRect(r - 2 - this.recoil, 3, 6, 6);
-      ctx.restore();
-    };
-    if (face.y < 0) gun();
-    ctx.fillStyle = '#c2462e'; ctx.beginPath(); ctx.arc(x, y + bob, r, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e8653f'; ctx.beginPath(); ctx.arc(x - 3, y - 3 + bob, r - 5, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#f1d3a8'; ctx.beginPath(); ctx.arc(x, y - 6 + bob, 8, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#1b1420'; ctx.beginPath(); ctx.arc(x + face.x * 4, y - 7 + face.y * 3 + bob, 3.2, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffc94a'; ctx.fillRect(x - 9, y - 15 + bob, 18, 4);
-    if (face.y >= 0) gun();
+    ctx.save(); ctx.translate(this.x, this.y + Math.abs(Math.sin(this.step)) * -1.2);
+    drawHuman(ctx, this.face, this.step, this.recoil, outfit, now);
+    ctx.restore();
   }
 };
 
@@ -634,6 +640,191 @@ function drawSplash() {
   }
 }
 
+// ---------- Player: a little human in shorts, dressed from the wardrobe ----------
+const OPTS = {
+  hat: [['none', 'None'], ['tall', 'Tall cowboy hat']],
+  shirt: [['none', 'None'], ['tee', 'T-shirt']],
+  pants: [['none', 'None'], ['jeans', 'Jeans']]
+};
+const outfit = { hat: 'none', shirt: 'none', pants: 'none', weapon: 'smg' };
+try { Object.assign(outfit, JSON.parse(localStorage.getItem('etcOutfit') || '{}')); } catch (e) {}
+if (!CFG.weapons[outfit.weapon]) outfit.weapon = 'smg';
+const weapon = () => CFG.weapons[outfit.weapon];
+// weapon drawn pointing right, grip at (x, y)
+function drawWeapon(c, id, x, y) {
+  if (id === 'pistol') {
+    c.fillStyle = '#2f3138'; c.fillRect(x, y - 3, 11, 4.5);
+    c.fillStyle = '#8a909e'; c.fillRect(x, y - 3, 11, 1.6);
+    c.fillStyle = '#4a3326'; c.fillRect(x + 1, y + 1, 3.6, 5);
+    c.fillStyle = '#1e1f24'; c.fillRect(x + 10, y - 2.4, 1.4, 2);
+  } else {
+    c.fillStyle = '#3c3f48'; c.fillRect(x, y - 3, 18, 6);
+    c.fillStyle = '#7b8190'; c.fillRect(x, y - 3, 18, 2);
+    c.fillStyle = '#2a2c33'; c.fillRect(x + 3, y + 2, 4, 6); c.fillRect(x + 9, y + 2, 2.5, 4);
+    c.fillStyle = '#1e1f24'; c.fillRect(x + 17, y - 1.5, 3, 2.4);
+  }
+}
+const saveOutfit = () => { try { localStorage.setItem('etcOutfit', JSON.stringify(outfit)); } catch (e) {} };
+
+// origin = the player's centre; feet at +16, head at -16
+function drawHuman(c, face, step, recoil, o, t) {
+  const SK = '#e8b08e', SKD = '#c98b6c', HAIR = '#4a2e1f';
+  const back = face.y < -.3, ang = Math.atan2(face.y, face.x), fs = Math.sin(step) * 2.2;
+  c.fillStyle = '#0006'; c.beginPath(); c.ellipse(0, 15, 11, 4, 0, 0, TAU); c.fill();
+  const gun = () => {
+    c.save(); c.translate(0, -3); c.rotate(ang);
+    drawWeapon(c, o.weapon, 6 - recoil, 0);
+    c.fillStyle = SK; c.beginPath(); c.arc(8 - recoil, 1, 2.6, 0, TAU); c.fill();
+    c.restore();
+  };
+  if (back) gun();
+  // legs + bare feet (or jeans)
+  const jeans = o.pants === 'jeans';
+  for (const [lx, off] of [[-5.5, fs], [1.5, -fs]]) {
+    c.fillStyle = jeans ? '#3d5a8a' : SK; c.fillRect(lx, 2 + off * .3, 4, 11);
+    if (jeans) { c.fillStyle = '#2d4670'; c.fillRect(lx + 2.6, 2 + off * .3, 1, 11); }
+    c.fillStyle = SKD; c.beginPath(); c.ellipse(lx + 2, 13.6 + off * .3, 3, 1.8, 0, 0, TAU); c.fill();
+  }
+  // shorts / jeans waist
+  if (jeans) { c.fillStyle = '#3d5a8a'; c.fillRect(-7, -1, 14, 7); c.fillStyle = '#5a3a20'; c.fillRect(-7, -1, 14, 1.6); c.fillStyle = '#d8b04a'; c.fillRect(-1, -1, 2, 1.6); }
+  else { c.fillStyle = '#c2462e'; c.fillRect(-7.5, -1, 15, 6); c.fillStyle = '#e8653f'; c.fillRect(-7.5, -1, 15, 1.6); c.fillStyle = '#8f2f1e'; c.fillRect(-.5, 2, 1, 3); }
+  // arms
+  const tee = o.shirt === 'tee';
+  c.fillStyle = SK; c.fillRect(-10, -9, 3.2, 9); c.fillRect(6.8, -9, 3.2, 9);
+  // torso
+  c.fillStyle = tee ? '#f2efe6' : SK; c.fillRect(-7, -11, 14, 11);
+  if (tee) {
+    c.fillStyle = '#f2efe6'; c.fillRect(-10.4, -10, 4, 4.5); c.fillRect(6.4, -10, 4, 4.5);
+    c.fillStyle = '#d9d4c6'; c.fillRect(-7, -1.6, 14, 1.6);
+    if (!back) { c.fillStyle = '#d9d4c6'; c.beginPath(); c.arc(0, -11, 2.6, 0, Math.PI); c.fill(); }
+  } else if (!back) { c.fillStyle = SKD; c.fillRect(-.6, -4, 1.2, 1.2); c.fillRect(-4.5, -8, 2.4, .9); c.fillRect(2.1, -8, 2.4, .9); }
+  // head
+  c.fillStyle = SK; c.beginPath(); c.arc(0, -17, 7, 0, TAU); c.fill();
+  c.fillStyle = HAIR;
+  if (back) { c.beginPath(); c.arc(0, -17.5, 7.2, 0, TAU); c.fill(); }
+  else {
+    c.beginPath(); c.arc(0, -18.5, 7.3, Math.PI * 1.05, Math.PI * 1.95); c.lineTo(5, -19); c.lineTo(-5, -19); c.closePath(); c.fill();
+    const ex = face.x * 2, ey = face.y > .3 ? 1 : 0;
+    c.fillStyle = '#1b1420'; c.fillRect(-3.4 + ex, -17 + ey, 1.8, 2.2); c.fillRect(1.6 + ex, -17 + ey, 1.8, 2.2);
+    c.fillStyle = SKD; c.fillRect(-1.4 + ex, -13.4 + ey, 2.8, .9);
+  }
+  if (!back) gun();
+  if (o.hat === 'tall') drawTallHat(c, t);
+}
+// a very, very tall white cowboy hat
+function drawTallHat(c, t) {
+  c.save(); c.translate(0, -22); c.rotate(Math.sin(t * 1.7) * .025);
+  const H = 118;
+  c.fillStyle = '#0003'; c.beginPath(); c.ellipse(1, 1.5, 15, 3.6, 0, 0, TAU); c.fill();
+  // crown: slightly tapered, pinched at the top
+  c.fillStyle = '#f4f1ea';
+  c.beginPath(); c.moveTo(-6.5, 0); c.lineTo(-5.6, -H); c.quadraticCurveTo(-4, -H - 5, -1.6, -H - 1.5); c.lineTo(0, -H + 1.5); c.lineTo(1.6, -H - 1.5); c.quadraticCurveTo(4, -H - 5, 5.6, -H); c.lineTo(6.5, 0); c.closePath(); c.fill();
+  c.fillStyle = '#d9d4c6'; c.beginPath(); c.moveTo(-6.5, 0); c.lineTo(-5.6, -H); c.lineTo(-3.4, -H); c.lineTo(-4, 0); c.closePath(); c.fill();
+  c.strokeStyle = '#2a2420'; c.lineWidth = 1; c.stroke();
+  // band
+  c.fillStyle = '#2a2a2e'; c.fillRect(-6.6, -6, 13.2, 3.4);
+  // brim, curled up at the sides
+  c.fillStyle = '#f4f1ea';
+  c.beginPath(); c.moveTo(-16, -3); c.quadraticCurveTo(-13, 3, 0, 3); c.quadraticCurveTo(13, 3, 16, -3); c.quadraticCurveTo(12, 0, 0, 0); c.quadraticCurveTo(-12, 0, -16, -3); c.fill();
+  c.strokeStyle = '#b9b3a4'; c.lineWidth = .8; c.stroke();
+  c.restore();
+}
+
+// ---------- Wardrobe in the first room ----------
+const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
+const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
+const PROPS = [
+  { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
+  { id: 'rack', box: RACK, label: 'Gun rack  [E]', near: 0 }
+];
+function propsCollide() {
+  for (const { box } of PROPS) {
+    const r = player.r, x0 = box.x - r, x1 = box.x + box.w + r, y1 = box.y + box.h + r * .4;
+    if (player.x > x0 && player.x < x1 && player.y < y1) {
+      const dl = player.x - x0, dr = x1 - player.x, dd = y1 - player.y, m = Math.min(dl, dr, dd);
+      if (m === dd) player.y = y1; else if (m === dl) player.x = x0; else player.x = x1;
+    }
+  }
+}
+const isNear = box => player.x > box.x - 30 && player.x < box.x + box.w + 30 && player.y < box.y + box.h + 50;
+// the prop the player is standing at, if any (closest one wins)
+const nearProp = () => PROPS.filter(p => isNear(p.box)).sort((a, b) => Math.abs(player.x - (a.box.x + a.box.w / 2)) - Math.abs(player.x - (b.box.x + b.box.w / 2)))[0];
+function updateProps(dt) {
+  propsCollide();
+  const n = nearProp();
+  for (const p of PROPS) p.near += ((p === n ? 1 : 0) - p.near) * Math.min(1, dt * 8);
+}
+function drawPropLabel(p) {
+  const { x, y, w, h } = p.box, o = p.near;
+  if (o <= .02) return;
+  ctx.strokeStyle = `rgba(255,201,74,${o * .8})`; ctx.lineWidth = 2; ctx.strokeRect(x - 5, y - 1, w + 10, h + 2);
+  const ly = y + h + 30 + Math.sin(now * 3) * 3;
+  ctx.globalAlpha = o * .8; ctx.fillStyle = '#120d14'; ctx.fillRect(x + w / 2 - 70, ly - 16, 140, 23); ctx.globalAlpha = 1;
+  txt(p.label, x + w / 2, ly, { font: '700 13px Silkscreen, monospace', fill: '#ffc94a', a: o });
+}
+function drawRack() {
+  const { x, y, w, h } = RACK;
+  ctx.fillStyle = '#0005'; ctx.fillRect(x + 4, y + h - 2, w, 8);
+  ctx.fillStyle = '#4e2f19'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#6b4226'; ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+  // weapons hanging on pegs; the equipped one glows
+  [['smg', 17], ['pistol', 36]].forEach(([id, oy]) => {
+    if (outfit.weapon === id) { ctx.fillStyle = 'rgba(255,201,74,.2)'; ctx.fillRect(x + 6, y + oy - 9, w - 12, 16); }
+    ctx.fillStyle = '#c9c4b8'; ctx.fillRect(x + 20, y + oy + 3, 3, 3); ctx.fillRect(x + w - 24, y + oy + 3, 3, 3);
+    ctx.save(); ctx.translate(x + w / 2 - (id === 'smg' ? 20 : 11), y + oy); ctx.scale(2, 2);
+    drawWeapon(ctx, id, 0, 0); ctx.restore();
+  });
+}
+function drawWardrobe() {
+  const { x, y, w, h } = WARD;
+  ctx.fillStyle = '#0005'; ctx.fillRect(x + 4, y + h - 4, w, 10);
+  ctx.fillStyle = '#4e2f19'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#6b4226'; ctx.fillRect(x + 3, y + 10, w - 6, h - 14);
+  ctx.fillStyle = '#3e2412'; ctx.fillRect(x - 4, y, w + 8, 10);
+  ctx.fillStyle = '#7a4c2a'; ctx.fillRect(x - 4, y + 7, w + 8, 3);
+  for (const dx of [6, w / 2 + 2]) {
+    ctx.fillStyle = '#8a5a30'; ctx.fillRect(x + dx, y + 14, w / 2 - 8, h - 22);
+    ctx.fillStyle = '#7a4c26'; ctx.fillRect(x + dx + 5, y + 20, w / 2 - 18, (h - 36) / 2 - 3); ctx.fillRect(x + dx + 5, y + 20 + (h - 36) / 2 + 3, w / 2 - 18, (h - 36) / 2 - 3);
+  }
+  ctx.fillStyle = '#ffc94a'; ctx.fillRect(x + w / 2 - 5, y + h / 2, 3, 7); ctx.fillRect(x + w / 2 + 2, y + h / 2, 3, 7);
+  ctx.fillStyle = '#2b190c'; ctx.fillRect(x + 4, y + h - 4, 6, 4); ctx.fillRect(x + w - 10, y + h - 4, 6, 4);
+}
+
+// menus (HTML panel over the game): wardrobe and gun rack
+const MENUS = {
+  wardrobe: { title: 'Wardrobe', sections: { hat: 'Hats', shirt: 'Shirts', pants: 'Pants' } },
+  rack: { title: 'Gun rack', sections: { weapon: 'Weapons' } }
+};
+OPTS.weapon = Object.entries(CFG.weapons).map(([id, w]) => [id, w.name]);
+const wardEl = $('ward'), wprev = $('wprev').getContext('2d');
+let menu = null;
+function buildMenu(name) {
+  const m = MENUS[name];
+  wardEl.querySelector('h2').textContent = m.title;
+  wardEl.querySelector('[role=dialog]').setAttribute('aria-label', m.title);
+  $('wopts').innerHTML = Object.entries(m.sections).map(([k, title]) =>
+    `<div class="wsec"><h3>${title}</h3><div class="wbtns">` +
+    OPTS[k].map(([id, label]) => `<button type="button" data-k="${k}" data-v="${id}" aria-pressed="${outfit[k] === id}">${label}` +
+      (k === 'weapon' ? `<small>${CFG.weapons[id].fireRate} shots/s · ${CFG.weapons[id].damage} dmg</small>` : '') + `</button>`).join('') +
+    `</div></div>`).join('') + `<button type="button" class="wdone" id="wdone">Done  [E]</button>`;
+}
+wardEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'wdone') return setMenu(null);
+  outfit[b.dataset.k] = b.dataset.v; saveOutfit();
+  wardEl.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === outfit[b.dataset.k]));
+});
+function setMenu(name) {
+  menu = name; wardEl.hidden = !name; keys.clear();
+  if (name) { buildMenu(name); wardEl.querySelector('button[aria-pressed=true]')?.focus(); } else cv.focus();
+}
+function drawPreview() {
+  const c = wprev; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 200, 360);
+  c.fillStyle = '#2e2530'; c.beginPath(); c.ellipse(100, 330, 70, 14, 0, 0, TAU); c.fill();
+  c.setTransform(2.1, 0, 0, 2.1, 100, 300);
+  drawHuman(c, menu === 'rack' ? { x: 1, y: 0 } : { x: 0, y: 1 }, now * 3, 0, outfit, now);
+}
+
 const bullets = [], flashes = [], pops = [];
 
 // ---------- Lobby door + sign ----------
@@ -724,6 +915,7 @@ function update(dt) {
   if (scene === 'intro') { introT += dt; if (introT > 4.6) endIntro(); return; }
   player.update(dt);
   if (scene === 'lobby') {
+    updateProps(dt);
     const near = clamp(1 - (Math.hypot(player.x - (A.w - W), player.y - D.y) - 40) / 120);
     doorOpen += (near - doorOpen) * Math.min(1, dt * 8);
     if (player.x >= A.w - W - player.r - .5 && Math.abs(player.y - D.y) < D.h / 2 - 4) go(enterIntro);
@@ -741,7 +933,7 @@ function update(dt) {
 function draw() {
   if (scene === 'intro') return drawIntro();
   ctx.drawImage(scene === 'lobby' ? ROOMS.lobby : ROOMS.tide, 0, 0, A.w, A.h);
-  if (scene === 'lobby') drawDoor();
+  if (scene === 'lobby') { drawDoor(); drawWardrobe(); drawRack(); PROPS.forEach(drawPropLabel); }
   // draw whichever is further up the screen first
   if (scene === 'boss') {
     ctx.save(); if (shake > 0) ctx.translate((Math.random() - .5) * shake * 40, (Math.random() - .5) * shake * 40);
@@ -802,9 +994,10 @@ function frame(t) {
       trans.t += dt;
       if (!trans.done && trans.t >= .35) { trans.done = true; trans.fn(); }
       if (trans.t >= .7) trans = null;
-    } else update(dt);
+    } else if (!menu) update(dt);
   }
   render();
+  if (menu) drawPreview();
   if (trans) { out.fillStyle = `rgba(0,0,0,${trans.t < .35 ? trans.t / .35 : 1 - (trans.t - .35) / .35})`; out.fillRect(0, 0, A.w, A.h); }
   if ((uiT -= dt) <= 0) {
     uiT = .15;
@@ -813,11 +1006,12 @@ function frame(t) {
 }
 
 const boot = d => {
+  if (d && d.outfit) Object.assign(outfit, d.outfit);
   if (d && d.scene === 'boss') enterBoss();
   if (d && d.p && d.scene !== 'intro') { player.x = d.p.x; player.y = d.p.y; player.face = d.p.f; }
   requestAnimationFrame(frame);
 };
-window.claude?.hot?.snapshot?.(() => ({ scene: scene === 'intro' ? 'boss' : scene, p: { x: player.x, y: player.y, f: player.face } }));
+window.claude?.hot?.snapshot?.(() => ({ scene: scene === 'intro' ? 'boss' : scene, p: { x: player.x, y: player.y, f: player.face }, outfit }));
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 }
 </script>
