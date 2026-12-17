@@ -91,16 +91,19 @@ const CFG = {
   },
   door: { y: 300, h: 84 },
   gomel: {
-    hp: 2680, x: 480, y: 230, scale: .8,
+    hp: 1876, x: 480, y: 230, scale: .8,           // 1876 = 2680 cut by 30%
     walkSpeed: 45, wanderTime: [4, 6],          // seconds of slow wandering between slam combos
     slams: 3, crouch: .55, rise: .35, hang: .65, fall: .16, recover: .8, height: 420,
-    landDamage: 2, landRadius: 100               // 2 = one full heart
+    landDamage: 2, landRadius: 100,              // 2 = one full heart
+    // at half health he enrages: curls up into a ball and rolls around the room, sending a wave out at every wall he hits
+    enrage: { at: .5, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2 }
   },
   // shockwave from each slam: expanding ring with one gap to slip through
   wave: { speed: 230, thick: 22, gap: 150, gaps: 3, drift: [60, 110], damage: 1 },   // gap = opening width in px; damage 1 = half a heart
   // speedrun: the bosses a full run has to kill, in order. The last one is the final boss and stops the timer.
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
-  run: { bosses: ['tidebreaker'] }
+  // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
+  run: { bosses: ['tidebreaker'], version: 2 }
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
 const cv = document.getElementById('c'), out = cv.getContext('2d');
@@ -437,6 +440,31 @@ const ROOMS = {
   })
 };
 
+// Gomel curled up into a ball: skin sphere with his shorts and beard rolling around it, water spinning off
+function drawBall(c, x, y, R, spin, dir, flash) {
+  c.save(); c.translate(x, y - R);
+  c.fillStyle = '#0006'; c.beginPath(); c.ellipse(0, R - 2, R * 1.05, R * .3, 0, 0, TAU); c.fill();
+  const g = c.createRadialGradient(-R * .35, -R * .4, R * .1, 0, 0, R);
+  g.addColorStop(0, flash ? '#fff0e6' : '#ffd5b8'); g.addColorStop(.55, flash ? '#ffe2d0' : '#eaa886'); g.addColorStop(1, flash ? '#ffd0b8' : '#9c5a44');
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill();
+  c.save(); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
+  // the parts roll with the ball: their position along the roll direction follows the spin
+  c.rotate(dir);
+  const band = (off, w, col) => {
+    const k = Math.sin(spin + off); if (Math.cos(spin + off) < 0) return;   // only the front half is visible
+    c.fillStyle = col; c.beginPath(); c.ellipse(k * R, 0, w * Math.cos(spin + off) + 2, R, 0, 0, TAU); c.fill();
+  };
+  band(0, R * .45, '#1c1e25');                 // shorts
+  band(Math.PI * .9, R * .32, '#3a291e');      // beard
+  band(Math.PI * 1.25, R * .25, '#241812');    // hair
+  c.restore();
+  c.strokeStyle = '#6a3626'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
+  // water swirling around him
+  c.strokeStyle = '#8ff6ffcc'; c.lineWidth = 3; c.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const a = -spin * 1.3 + i * TAU / 3; c.beginPath(); c.arc(0, 0, R + 6, a, a + 1.1); c.stroke(); }
+  c.restore();
+}
+
 // ---------- Entities ----------
 const player = {
   x: 160, y: D.y, r: CFG.player.radius, hp: CFG.player.maxHp, face: { x: 1, y: 0 }, cool: 0, step: 0, recoil: 0, inv: 0, dead: 0,
@@ -477,15 +505,17 @@ const player = {
 };
 
 // Gomel: wanders slowly, then leaps and slams 3 times. Each slam sends out a ring wave with one gap.
-const G = CFG.gomel, WV = CFG.wave;
+const G = CFG.gomel, WV = CFG.wave, EN = G.enrage;
 const gomel = {
   x: G.x, y: G.y, scale: G.scale, maxHp: G.hp, hp: G.hp, z: 0, squash: 0, walk: 0,
   state: 'wander', st: 0, wanderT: 3, dest: null, from: null, tgt: null, slamN: 0,
-  hitT: 0, hits: 0, log: [], down: 0,
-  get cx() { return this.x; }, get cy() { return this.y - this.z - 82 * this.scale; }, get r() { return 46 * this.scale; },
+  hitT: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0,
+  get ball() { return this.state === 'roll'; },
+  get cx() { return this.x; }, get cy() { return this.ball ? this.y - EN.radius : this.y - this.z - 82 * this.scale; },
+  get r() { return this.ball ? EN.radius : 46 * this.scale; },
   get airborne() { return this.z > 30; },
   reset() {
-    Object.assign(this, { x: G.x, y: G.y, hp: this.maxHp, z: 0, squash: 0, state: 'wander', st: 0, wanderT: 2.5, dest: null, slamN: 0, hits: 0, log: [], down: 0 });
+    Object.assign(this, { x: G.x, y: G.y, hp: this.maxHp, z: 0, squash: 0, state: 'wander', st: 0, wanderT: 2.5, dest: null, slamN: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0 });
     waves.length = 0;
   },
   spot(minDist) {
@@ -507,28 +537,77 @@ const gomel = {
   set(state) { this.state = state; this.st = 0; },
   slam() {
     shake = .35;
+    this.wave(this.x, this.y);
+    if (Math.hypot(player.x - this.x, player.y - this.y) < G.landRadius + player.r) player.hurt(G.landDamage);
+  },
+  // ring wave + water splash from (x, y)
+  wave(x, y, drops = 90) {
     // one opening always points at the player, the others are spread around the ring
     // ...but pushed sideways by WV.drift px (at the player's distance), so standing still doesn't work
     // the sideways shift is capped so the player can always run there before the wave arrives
-    const pd = Math.max(120, Math.hypot(player.x - this.x, player.y - this.y));
+    const pd = Math.max(120, Math.hypot(player.x - x, player.y - y));
     const reach = CFG.player.speed * (pd / WV.speed) * .45;
     const off = (Math.random() < .5 ? -1 : 1) * Math.min(WV.drift[0] + Math.random() * (WV.drift[1] - WV.drift[0]), reach) / pd;
-    const toP = Math.atan2(player.y - this.y, player.x - this.x) + off;
+    const toP = Math.atan2(player.y - y, player.x - x) + off;
     const gaps = Array.from({ length: WV.gaps }, (_, i) => toP + i * TAU / WV.gaps + (i ? (Math.random() - .5) * .8 : 0));
-    waves.push({ x: this.x, y: this.y, r: 20, gaps, spin: (Math.random() - .5) * .1, hit: false });
+    waves.push({ x, y, r: 20, gaps, spin: (Math.random() - .5) * .1, hit: false });
     // big water splash: droplets thrown up and out, plus foam ripples
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < drops; i++) {
       const a = Math.random() * TAU, v = 40 + Math.random() * 280;
-      splash.push({ x: this.x + Math.cos(a) * 20, y: this.y + Math.sin(a) * 10, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .55, vz: 200 + Math.random() * 520, s: 2 + Math.random() * 4, c: Math.random() < .4 ? '#ffffff' : Math.random() < .5 ? '#8ff6ff' : '#3fc6d8' });
+      splash.push({ x: x + Math.cos(a) * 20, y: y + Math.sin(a) * 10, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .55, vz: 200 + Math.random() * 520, s: 2 + Math.random() * 4, c: Math.random() < .4 ? '#ffffff' : Math.random() < .5 ? '#8ff6ff' : '#3fc6d8' });
     }
-    for (let i = 0; i < 4; i++) ripples.push({ x: this.x, y: this.y, r: 10, t: -i * .12, life: .9 });
-    if (Math.hypot(player.x - this.x, player.y - this.y) < G.landRadius + player.r) player.hurt(G.landDamage);
+    for (let i = 0; i < 4; i++) ripples.push({ x, y, r: 10, t: -i * .12, life: .9 });
   },
   update(dt) {
     this.hitT -= dt; this.log = this.log.filter(l => now - l.t < 1);
     if (this.down) { this.down += dt; if (this.down > 3) go(enterLobby); return; }
+    // half health: enrage as soon as he's on the ground
+    if (!this.enraged && this.hp <= this.maxHp * EN.at && ['wander', 'crouch', 'land'].includes(this.state)) {
+      this.enraged = true; this.z = 0; waves.length = 0; this.set('curl'); shake = .3;
+      pops.push({ x: this.x, y: this.y - 150, t: 1.2, txt: 'ENRAGED!', col: '#ff5a3c' });
+    }
     this.st += dt; const st = this.st;
     switch (this.state) {
+      case 'curl':   // crouches lower and lower, then becomes a ball
+        this.squash = easeOut(clamp(st / EN.curl)) * .55;
+        if (st >= EN.curl) {
+          const a = Math.atan2(player.y - this.y, player.x - this.x);
+          this.vx = Math.cos(a) * EN.speed; this.vy = Math.sin(a) * EN.speed; this.squash = 0;
+          this.wave(this.x, this.y, 60); shake = .3; this.set('roll');
+        }
+        break;
+      case 'roll': {
+        const sp = Math.min(EN.maxSpeed, Math.hypot(this.vx, this.vy) + EN.accel * dt);   // slowly speeds up
+        let a = Math.atan2(this.vy, this.vx);
+        this.x += Math.cos(a) * sp * dt; this.y += Math.sin(a) * sp * dt;
+        this.spin += sp * dt / EN.radius;
+        const x0 = W + EN.radius, x1 = A.w - W - EN.radius, y0 = W + EN.radius * 2, y1 = A.h - W - 6;
+        let hx = 0, hy = 0;
+        if (this.x < x0) { this.x = x0; hx = 1; } else if (this.x > x1) { this.x = x1; hx = -1; }
+        if (this.y < y0) { this.y = y0; hy = 1; } else if (this.y > y1) { this.y = y1; hy = -1; }
+        let vx = Math.cos(a), vy = Math.sin(a);
+        if (hx || hy) {
+          // bounce off the wall at a slightly random angle, then send a wave out from where he hit
+          if (hx) vx = Math.abs(vx) * hx;
+          if (hy) vy = Math.abs(vy) * hy;
+          a = Math.atan2(vy, vx) + (Math.random() - .5) * 2 * EN.turn;
+          vx = Math.cos(a); vy = Math.sin(a);
+          if (hx && Math.sign(vx) !== hx) vx = -vx;
+          if (hy && Math.sign(vy) !== hy) vy = -vy;
+          if (Math.abs(vx) < .25) vx = .25 * (hx || Math.sign(vx) || 1);   // never roll straight along a wall
+          if (Math.abs(vy) < .25) vy = .25 * (hy || Math.sign(vy) || 1);
+          this.wave(this.x, this.y, 50); shake = Math.max(shake, .25);
+        }
+        const n = Math.hypot(vx, vy); this.vx = vx / n * sp; this.vy = vy / n * sp;
+        if (Math.random() < dt * 20) ripples.push({ x: this.x + (Math.random() - .5) * 30, y: this.y, r: 4, t: 0, life: .45, small: 1 });
+        // run into the player: knock them back and hurt
+        const dx = player.x - this.x, dy = player.y - (this.y - EN.radius * .5), d = Math.hypot(dx, dy), min = EN.radius * .85 + player.r;
+        if (d < min && !player.dead) {
+          player.hurt(EN.damage);
+          if (d > 0) { player.x = this.x + dx / d * min; player.y = this.y - EN.radius * .5 + dy / d * min; }
+        }
+        break;
+      }
       case 'wander': {
         if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot(120);
         const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy);
@@ -565,7 +644,7 @@ const gomel = {
         }
         break;
     }
-    if (!this.airborne) {
+    if (!this.airborne && !this.ball) {
       // keep the player out of his body
       const by = this.y - 40 * this.scale, dx = player.x - this.x, dy = player.y - by, d = Math.hypot(dx, dy), min = 40 * this.scale + player.r;
       if (d < min && d > 0) { player.x = this.x + dx / d * min; player.y = by + dy / d * min; }
@@ -589,9 +668,12 @@ const gomel = {
       for (let i = 0; i < 3; i++) { const a = t * 1.5 + i * 2.1; ctx.beginPath(); ctx.ellipse(x, y, (76 + i * 8) * s, (20 + i * 3) * s, 0, a, a + 1.4); ctx.stroke(); }
     }
     const hop = this.state === 'wander' ? -Math.abs(Math.sin(this.walk * 5)) * 4 : 0;
-    ctx.save(); ctx.translate(x, y - z + hop); ctx.scale(1 + this.squash * .45, 1 - this.squash);
-    drawGomel(ctx, 0, 0, s, t, this.hitT);
-    ctx.restore();
+    if (this.ball) drawBall(ctx, x, y, EN.radius, this.spin, Math.atan2(this.vy, this.vx), this.hitT > 0);
+    else {
+      ctx.save(); ctx.translate(x, y - z + hop); ctx.scale(1 + this.squash * .45, 1 - this.squash);
+      drawGomel(ctx, 0, 0, s, t, this.hitT);
+      ctx.restore();
+    }
     for (let i = 0; i < 3; i++) {
       const a = t * .9 + i * TAU / 3;
       rune(ctx, x + Math.cos(a) * 90 * s, y - z - 90 * s + Math.sin(a) * 40 * s, 10, t * 2 + i, .55 + .45 * Math.sin(a));
@@ -603,7 +685,8 @@ const gomel = {
     txt('GOMEL, THE TIDEBREAKER', A.w / 2, by - 8, { fill: '#e9fdff' });
     ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
     ctx.fillStyle = '#1f6b78'; ctx.fillRect(bx, by, bw, 10);
-    ctx.fillStyle = '#5ff0ff'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    ctx.fillStyle = this.enraged ? '#ff6b4a' : '#5ff0ff'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * EN.at - 1, by, 2, 10);   // enrage mark
     const banner = this.down ? ['THE TIDE BREAKS', '#ffc94a'] : player.dead ? ['SWEPT AWAY', '#ff6b5a'] : null;
     if (banner) {
       ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
@@ -760,7 +843,7 @@ function drawTallHat(c, t) {
 // ---------- Wardrobe in the first room ----------
 const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
 const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
-const BOARD = { x: 446, y: W - 6, w: 168, h: 92 };
+const BOARD = { x: 520, y: W - 6, w: 168, h: 92 };
 const PROPS = [
   { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
   { id: 'rack', box: RACK, label: 'Gun rack  [E]', near: 0 },
@@ -826,7 +909,7 @@ function drawBoard() {
   ctx.fillStyle = '#4e2f19'; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = '#1d3328'; ctx.fillRect(x + 5, y + 5, w - 10, h - 10);
   ctx.fillStyle = '#ffffff0d'; ctx.fillRect(x + 5, y + 5, w - 10, 3);
-  txt('SPEEDRUNS', x + w / 2, y + 22, { font: '700 12px Silkscreen, monospace', fill: '#ffc94a' });
+  txt('LEADERBOARD', x + w / 2, y + 22, { font: '700 12px Silkscreen, monospace', fill: '#ffc94a' });
   const rows = board.times.slice(0, 3);
   if (!rows.length) txt(board.state === 'err' ? 'offline' : board.state === 'loading' ? '...' : 'no times yet', x + w / 2, y + 52, { font: '11px Silkscreen, monospace', fill: '#e6efe9aa' });
   rows.forEach((r, i) => {
@@ -840,7 +923,7 @@ function drawBoard() {
 const MENUS = {
   wardrobe: { title: 'Wardrobe', preview: true, sections: { hat: 'Hats', shirt: 'Shirts', pants: 'Pants' } },
   rack: { title: 'Gun rack', preview: true, sections: { weapon: 'Weapons' } },
-  board: { title: 'Speedruns', html: boardHtml },
+  board: { title: 'Leaderboard', html: boardHtml },
   submit: { title: 'Run complete!', html: submitHtml }
 };
 OPTS.weapon = Object.entries(CFG.weapons).map(([id, w]) => [id, w.name]);
@@ -914,7 +997,7 @@ function killBoss(id) {
   r.finished = r.token.then(token => {
     if (!token) throw new Error("Couldn't reach the leaderboard when the run started, so this time can't be uploaded.");
     if (r.kills.join() !== route.join()) throw new Error('Only full runs can go on the leaderboard.');
-    return api('/api/etc/run/finish', { token, time_ms: r.ms, bosses: r.kills }).then(d => { r.check = { state: 'ok', rank: d.rank }; return token; });
+    return api('/api/etc/run/finish', { token, time_ms: r.ms, bosses: r.kills, version: CFG.run.version }).then(d => { r.check = { state: 'ok', rank: d.rank }; return token; });
   }).catch(e => { r.check = { state: 'err', msg: e.message }; return null; })
     .then(t => { if (menu === 'submit' && !r.sent) buildMenu('submit'); return t; });
 }
