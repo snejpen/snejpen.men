@@ -980,7 +980,7 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
 }
 
 // ---------- Nispy, The Chef (boss 3, no moves yet) ----------
-// Front view, feet at origin, ~200 units tall, painted style like Graycen.
+// Front view, feet at origin, ~180 units tall (a bit shorter and less lanky than Graycen), painted style like Graycen.
 // Backwards dark cap with the snapback strap over the forehead, short trimmed beard, dark grey chef jacket with short sleeves,
 // black arm sleeves, a black watch on the left wrist, black trousers and kitchen shoes, a chef's knife (gyuto).
 // opt (the defaults are the look that was picked): { build: 'lean'|'medium'|'broad', jacket: 'slate'|'charcoal',
@@ -1019,12 +1019,12 @@ function drawNispy(c, x, y, s, t, flash = 0, spin = 0, pose = 'cross', opt = {})
   // black trousers
   for (const d of [-1, 1]) {
     shape(blk(d * 1, d * (LW + 1)), () => {
-      c.beginPath(); c.moveTo(d * 1.5, -96); c.lineTo(d * LW, -96);
-      c.quadraticCurveTo(d * (LW + .5), -52, d * (LW + .5), -10); c.lineTo(d * 2.5, -10); c.quadraticCurveTo(d * 2, -52, d * 1.5, -96); c.closePath();
+      c.beginPath(); c.moveTo(d * 1.5, -80); c.lineTo(d * LW, -80);
+      c.quadraticCurveTo(d * (LW + .5), -45, d * (LW + .5), -10); c.lineTo(d * 2.5, -10); c.quadraticCurveTo(d * 2, -45, d * 1.5, -80); c.closePath();
     }, '#000', '#ffffff22');
   }
   // chef jacket: hangs to the hips, mandarin collar, cross-over front
-  const jt = -160 + bob, hem = jt + 82;
+  const jt = -138 + bob, hem = jt + 72;   // shorter legs and torso than Graycen: ~180 units tall
   const body = () => {
     c.beginPath(); c.moveTo(-9, jt); c.quadraticCurveTo(-W + 3, jt, -W, jt + 7);
     c.quadraticCurveTo(-W + 2, jt + 44, -W + 5, hem); c.quadraticCurveTo(0, hem + 4, W - 5, hem);
@@ -1107,11 +1107,11 @@ function drawNispy(c, x, y, s, t, flash = 0, spin = 0, pose = 'cross', opt = {})
     hand(-W + 6, jt + 42, 5);
     knife(W + 3, jt + 44, -1.1); hand(W + 3, jt + 46, 5);
   } else if (pose === 'low') {
-    arm(1, W + 4, jt + 42, W + 6, jt + 72 + sway * .3, true); hand(W + 6, jt + 75 + sway * .3);
-    arm(-1, -W - 5, jt + 40, -W - 7, jt + 70 - sway * .3);
-    knife(-W - 7, jt + 72 - sway * .3, 1.95); hand(-W - 7, jt + 72 - sway * .3);
+    arm(1, W + 4, jt + 38, W + 6, jt + 66 + sway * .3, true); hand(W + 6, jt + 69 + sway * .3);
+    arm(-1, -W - 5, jt + 37, -W - 7, jt + 64 - sway * .3);
+    knife(-W - 7, jt + 66 - sway * .3, 1.95); hand(-W - 7, jt + 66 - sway * .3);
   } else if (pose === 'raise') {
-    arm(1, W + 4, jt + 42, W + 6, jt + 72 + sway * .3, true); hand(W + 6, jt + 75 + sway * .3);
+    arm(1, W + 4, jt + 38, W + 6, jt + 66 + sway * .3, true); hand(W + 6, jt + 69 + sway * .3);
     arm(-1, -W - 12, jt - 2, -W - 8, jt - 32);
     knife(-W - 8, jt - 34, -1.35); hand(-W - 8, jt - 33);
   } else if (pose === 'point') {
@@ -2231,7 +2231,7 @@ const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
   (side > 0 ? player.x >= A.w - W - player.r - .5 : player.x <= W + player.r + .5);
 
 // Nispy, The Chef: just stands in his kitchen for now, watching you, knife low. Bullets thud into him but do nothing.
-const NC = CFG.nispy, NISPY_BOX = { top: 205, hw: 22 };
+const NC = CFG.nispy, NISPY_BOX = { top: 182, hw: 22 };
 const nispy = {
   x: NC.x, y: NC.y, scale: NC.scale, maxHp: 1, hp: 1, hitT: 0, down: 0, z: 0, dir: 1,
   get airborne() { return false; },
