@@ -106,7 +106,7 @@ const CFG = {
   // Keep this in step with ETC_BOSSES in worker/index.js, or the server won't accept the times.
   // version: raise it (here and ETC_VERSION in the worker) when a change makes old times unfair; that starts a fresh board
   // names: shown on the boss records board and the boss select console
-  run: { bosses: ['tidebreaker', 'vibe'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', nispy: 'Nispy, The Chef' } },
+  run: { bosses: ['tidebreaker', 'vibe', 'nispy'], version: 3, names: { tidebreaker: 'The Tidebreaker', vibe: 'The Vibe Assassin', nispy: 'Nispy, The Chef' } },
   // Graycen phase 1, The Vibe Assassin. Walks for walkTime seconds, then one of his moves. damage 1 = half a heart.
   vibe: { hp: 1800, x: 480, y: 240, scale: .8, walkSpeed: 70, walkTime: [1.2, 2.2],
     pistol: { aim: .55, shots: 3, gap: .16, speed: 430, damage: 1 },        // laser sight on you, then a 3-round burst
@@ -117,8 +117,7 @@ const CFG = {
     volley: { at: .66, lanes: 8, aim: 2.0, fire: .3, gap: .45, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
-  // Nispy, The Chef: boss 3. Still a preview: reached from the boss select console, not part of a full run and not
-  // timed (add him to run.bosses and ETC_BOSSES when he's done). Walks around between his two breakpoints.
+  // Nispy, The Chef: boss 3, the final boss of a full run.
   // Starts by the range (top right). Between breakpoints he walks for walkTime seconds, then dashes at you.
   nispy: { hp: 1600, x: 806, y: 178, scale: .8, walkSpeed: 60, walkTime: [1.4, 2.4],
     // fight start: grabs hot grease off the range and flings it; each blob lands as a puddle that stays for the fight.
@@ -134,7 +133,6 @@ const CFG = {
     spin: { at: .66, lead: .6, turn: 7, rate: .06, speed: 520, damage: 6 },   // damage 6 = all 3 hearts: one hit kills
     // at 33%: blade flurry, rings of knives across the whole room, each ring shifted half a gap so you zigzag between them
     flurry: { at: .33, aim: .9, waves: 12, gap: .55, count: 16, speed: 290, damage: 1 } },
-  preview: ['nispy'],
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
 const A = CFG.arena, W = A.wall, D = CFG.door, TAU = Math.PI * 2;
@@ -1836,8 +1834,8 @@ function drawTallHat(c, t) {
 // ---------- Wardrobe in the first room ----------
 const WARD = { x: 160, y: W - 6, w: 88, h: 84 };
 const RACK = { x: 300, y: W - 6, w: 116, h: 50 };
-const BOARD = { x: 520, y: W - 6, w: 168, h: 92 };
-const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 92 };
+const BOARD = { x: 520, y: W - 6, w: 168, h: 104 };
+const BOSSBOARD = { x: 712, y: W - 6, w: 168, h: 104 };
 const CONSOLE = { x: A.w - W - 44, y: 440, w: 44, h: 66 };   // on the right wall, in the lower part of the room
 const PROPS = [
   { id: 'wardrobe', box: WARD, label: 'Wardrobe  [E]', near: 0 },
@@ -1905,11 +1903,11 @@ const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 function drawBossBoard() {
   const { x, y, w } = BOSSBOARD;
   drawChalk(BOSSBOARD, 'BOSS RECORDS');
-  CFG.run.bosses.slice(0, 2).forEach((id, i) => {
-    const rec = board.bosses.find(b => b.id === id), ry = y + 42 + i * 28, f = '11px Silkscreen, monospace';
+  CFG.run.bosses.slice(0, 3).forEach((id, i) => {
+    const rec = board.bosses.find(b => b.id === id), ry = y + 38 + i * 23, f = '11px Silkscreen, monospace';
     txt(short(CFG.run.names[id] || id, 15), x + 12, ry, { font: f, fill: '#fff3c4', align: 'left' });
     txt(rec && rec.time_ms ? `${short(rec.name, 10)}  ${fmtTime(rec.time_ms)}` : board.state === 'err' ? 'offline' : 'no record yet',
-      x + w - 12, ry + 13, { font: f, fill: '#e6efe9', align: 'right' });
+      x + w - 12, ry + 11, { font: f, fill: '#e6efe9', align: 'right' });
   });
 }
 // boss select console: pick one boss and teleport straight to it
@@ -2044,8 +2042,7 @@ function killBoss(id) {
 }
 function pickBoss(id) {
   setMenu(null); dropRun();
-  if (BOSSES[id].preview) go(() => enterIntro(id));   // a preview boss: show his intro, then his room
-  else go(() => enterBoss(id, 'boss'));   // teleport straight into the fight, no intro
+  go(() => enterBoss(id, 'boss'));   // teleport straight into the fight, no intro
 }
 const bossName = id => CFG.run.names[id] || id;
 const listHtml = (state, inner, empty) => state === 'err' ? `<p class="err">Couldn't load the leaderboard.</p>` :
@@ -2071,7 +2068,7 @@ function consoleHtml() {
   const btns = CFG.run.bosses.map(id => {
     const rec = board.bosses.find(b => b.id === id);
     return `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>${rec && rec.time_ms ? `Record ${fmtTime(rec.time_ms)} · ${esc(rec.name)}` : 'No record yet'}</small></button>`;
-  }).join('') + CFG.preview.map(id => `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>Preview · not timed yet</small></button>`).join('');
+  }).join('')
   return `<div class="lb"><p>Teleport to one boss. Your time goes on the boss records, not the full-run leaderboard.</p>` +
     `<div class="wbtns">${btns}</div><button type="button" class="wdone" id="wdone">Cancel  [E]</button></div>`;
 }
@@ -2542,7 +2539,7 @@ const nispy = {
 const BOSSES = {
   tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
   vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] },
-  nispy: { ent: nispy, room: 'nispy', intro: drawNispyIntro, door: ['255,138,42', '#ffb070'], preview: true }   // preview: not in a full run, no timer
+  nispy: { ent: nispy, room: 'nispy', intro: drawNispyIntro, door: ['255,138,42', '#ffb070'] }
 };
 let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
 const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
@@ -2662,7 +2659,7 @@ function enterIntro(id = lobbyTarget()) { introBoss = id; scene = 'intro'; clear
 function enterBoss(id = 'tidebreaker', mode = 'full') {
   const keepHp = run && !run.end && run.mode === 'full' && mode === 'full' && run.kills.length && !run.cur;
   scene = 'boss'; bossId = id; B = BOSSES[id].ent; cleared = 0; exitL = exitR = 0;
-  if (BOSSES[id].preview) dropRun(); else enterBossRun(id, mode);
+  enterBossRun(id, mode);
   clearFx(); B.reset();
   if (!keepHp) player.hp = CFG.player.maxHp;
   player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 };
