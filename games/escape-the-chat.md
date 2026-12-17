@@ -36,7 +36,7 @@ Main pieces in the script, top to bottom:
 - `gomel` — state machine: `wander` → `crouch` → `rise` → `hang` (red landing marker) → `fall` → slam → `land`, ×3, then back to `wander`.
   At 25% health (`CFG.gomel.enrage.at`) he enrages: `curl` (1 s) → `roll` for the rest of the fight. The ball (`drawBall()`)
   bounces off the walls at slightly random angles, speeds up slowly, hurts on contact (1 heart), and every wall hit
-  calls `gomel.wave(x, y)`, the same ring wave as a slam. Bullets still hit him while rolling.
+  calls `gomel.wave(x, y)`, the same ring wave as a slam (at most one per `waveGap` seconds, so a tight corner sends one wave, not two). Bullets still hit him while rolling.
   Bullets don't hit him while airborne.
 - `updateWaves()` / `drawWaves()` / `drawSplash()` — shockwave rings, splash droplets and ripples.
 - `drawHuman()` — the player: a little human in red shorts; outfit from `outfit` (hat, shirt, pants, weapon).

@@ -96,7 +96,7 @@ const CFG = {
     slams: 3, crouch: .55, rise: .35, hang: .65, fall: .16, recover: .8, height: 420,
     landDamage: 2, landRadius: 100,              // 2 = one full heart
     // at 25% health he enrages: curls up into a ball and rolls around the room, sending a wave out at every wall he hits
-    enrage: { at: .25, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2 }
+    enrage: { at: .25, curl: 1, radius: 40, speed: 250, maxSpeed: 330, accel: 6, turn: .4, damage: 2, waveGap: .7 }   // waveGap: min seconds between wall waves (one wave per corner)
   },
   // shockwave from each slam: expanding ring with one gap to slip through
   wave: { speed: 230, thick: 22, gap: 150, gaps: 3, drift: [60, 110], damage: 1 },   // gap = opening width in px; damage 1 = half a heart
@@ -509,13 +509,13 @@ const G = CFG.gomel, WV = CFG.wave, EN = G.enrage;
 const gomel = {
   x: G.x, y: G.y, scale: G.scale, maxHp: G.hp, hp: G.hp, z: 0, squash: 0, walk: 0,
   state: 'wander', st: 0, wanderT: 3, dest: null, from: null, tgt: null, slamN: 0,
-  hitT: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0,
+  hitT: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0, lastWave: -9,
   get ball() { return this.state === 'roll'; },
   get cx() { return this.x; }, get cy() { return this.ball ? this.y - EN.radius : this.y - this.z - 82 * this.scale; },
   get r() { return this.ball ? EN.radius : 46 * this.scale; },
   get airborne() { return this.z > 30; },
   reset() {
-    Object.assign(this, { x: G.x, y: G.y, hp: this.maxHp, z: 0, squash: 0, state: 'wander', st: 0, wanderT: 2.5, dest: null, slamN: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0 });
+    Object.assign(this, { x: G.x, y: G.y, hp: this.maxHp, z: 0, squash: 0, state: 'wander', st: 0, wanderT: 2.5, dest: null, slamN: 0, hits: 0, log: [], down: 0, enraged: false, vx: 0, vy: 0, spin: 0, lastWave: -9 });
     waves.length = 0;
   },
   spot(minDist) {
@@ -596,7 +596,9 @@ const gomel = {
           if (hy && Math.sign(vy) !== hy) vy = -vy;
           if (Math.abs(vx) < .25) vx = .25 * (hx || Math.sign(vx) || 1);   // never roll straight along a wall
           if (Math.abs(vy) < .25) vy = .25 * (hy || Math.sign(vy) || 1);
-          this.wave(this.x, this.y, 50); shake = Math.max(shake, .25);
+          // a tight corner gives two wall hits right after each other: only the first one sends a wave
+          if (now - this.lastWave > EN.waveGap) { this.wave(this.x, this.y, 50); this.lastWave = now; }
+          shake = Math.max(shake, .25);
         }
         const n = Math.hypot(vx, vy); this.vx = vx / n * sp; this.vy = vy / n * sp;
         if (Math.random() < dt * 20) ripples.push({ x: this.x + (Math.random() - .5) * 30, y: this.y, r: 4, t: 0, life: .45, small: 1 });
