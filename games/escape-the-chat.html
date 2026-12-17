@@ -117,9 +117,15 @@ const CFG = {
     volley: { at: .66, lanes: 8, aim: 2.0, fire: .3, gap: .45, rounds: 3, damage: 2, leave: .8, back: .8 },
     // at 33%: lights out, he dashes in and backstabs you for a heart (never the last half heart). Times in seconds.
     backstab: { at: .33, damage: 2, fade: .35, cut: 3.4, back: .5 } },
-  // Nispy, The Chef: boss 3. Only his room and intro so far, no moves yet. He's a preview: reached from the boss select
-  // console, not part of a full run and not timed (add him to run.bosses and ETC_BOSSES once he can fight).
-  nispy: { x: 480, y: 250, scale: .8 },
+  // Nispy, The Chef: boss 3. Still a preview: reached from the boss select console, not part of a full run and not
+  // timed (add him to run.bosses and ETC_BOSSES when he's done). Walks around between his two breakpoints.
+  nispy: { hp: 1600, x: 480, y: 250, scale: .8, walkSpeed: 60, walkTime: [1.4, 2.4],
+    jump: { time: .9, height: 240 },   // leap to the middle of the room
+    // at 66%: a knife in each hand, he throws them one after another in a line that sweeps a full 360°, starting a bit
+    // behind you (lead, radians), so you have to run a lap around him. turn = seconds for the full circle.
+    spin: { at: .66, aim: 1, lead: .6, turn: 7, rate: .06, speed: 520, damage: 1 },
+    // at 33%: blade flurry, rings of knives across the whole room, each ring shifted half a gap so you zigzag between them
+    flurry: { at: .33, aim: .9, waves: 12, gap: .55, count: 16, speed: 290, damage: 1 } },
   preview: ['nispy'],
   drops: { hearts: 3 }   // hearts dropped when a boss dies; each heals one heart
 };
@@ -1009,7 +1015,8 @@ function drawGraycen(c, x, y, s, t, flash = 0, spin = 0, pose = 'clasp') {
 // black arm sleeves, a black watch on the left wrist, black trousers and kitchen shoes, a chef's knife (gyuto).
 // opt (the defaults are the look that was picked): { build: 'lean'|'medium'|'broad', jacket: 'slate'|'charcoal',
 //   beard: 'chin'|'stubble'|'trim'|'full', hair: 'little'|'more' }
-// pose: 'cross' (arms crossed, knife up), 'low' (knife held low), 'raise' (knife raised to chop), 'point' (knife pointed out, hand on hip)
+// pose: 'cross' (arms crossed, knife up), 'low' (knife held low), 'raise' (knife raised to chop), 'point' (knife pointed out, hand on hip),
+//       'dualA' / 'dualB' (a knife in each hand, throwing with one and then the other)
 const NISPY_JACKETS = {
   slate: ['#323840', '#505a65', '#67717d'],
   charcoal: ['#26282d', '#3d4047', '#52555d']
@@ -1138,6 +1145,12 @@ function drawNispy(c, x, y, s, t, flash = 0, spin = 0, pose = 'cross', opt = {})
     arm(1, W + 4, jt + 38, W + 6, jt + 66 + sway * .3, true); hand(W + 6, jt + 69 + sway * .3);
     arm(-1, -W - 12, jt - 2, -W - 8, jt - 32);
     knife(-W - 8, jt - 34, -1.35); hand(-W - 8, jt - 33);
+  } else if (pose === 'dualA' || pose === 'dualB') {   // a knife in each hand: one arm thrown out to the side, the other cocked by the head
+    const k = pose === 'dualA' ? 1 : -1;
+    for (const d of [-1, 1]) {
+      if (d === k) { arm(d, d * (W + 14), jt + 20, d * (W + 30), jt + 30, d > 0); knife(d * (W + 30), jt + 30, d > 0 ? .25 : Math.PI - .25); hand(d * (W + 30), jt + 30); }
+      else { arm(d, d * (W + 9), jt + 30, d * (W + 4), jt + 2, d > 0); knife(d * (W + 4), jt + 2, d > 0 ? -1.3 : -(Math.PI - 1.3)); hand(d * (W + 4), jt + 2); }
+    }
   } else if (pose === 'point') {
     arm(1, W + 9, jt + 36, W - 1, jt + 58, true); hand(W - 1, jt + 58);
     arm(-1, -W - 14, jt + 22, -W - 32, jt + 26 + sway * .4);
@@ -1597,7 +1610,15 @@ function updateShots(dt) {
 function drawShots() {
   for (const s of shots) {
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
-    if (s.kind === 'knife') {
+    if (s.kind === 'chefknife') {   // Nispy's big gyuto, flying point first: wooden handle, bolster, long wide blade
+      ctx.fillStyle = '#0006'; ctx.fillRect(-22, 14, 44, 4);
+      ctx.fillStyle = '#3a2a20'; ctx.fillRect(-24, -3, 15, 6); ctx.fillStyle = '#56402f'; ctx.fillRect(-24, -3, 15, 1.6);
+      ctx.fillStyle = '#1a1b1f'; ctx.fillRect(-10, -3.6, 3, 7.2);
+      const g = ctx.createLinearGradient(0, -4, 0, 6); g.addColorStop(0, '#9aa1ab'); g.addColorStop(.5, '#eef1f5'); g.addColorStop(1, '#c3c9d1');
+      ctx.fillStyle = g; poly(ctx, [-7, -3.4, 18, -3.4, 26, -1.2, 17, 3.2, -7, 6.4]);
+      ctx.fillStyle = '#fff'; ctx.fillRect(-5, 4.6, 20, 1);
+      ctx.fillStyle = '#7d848e'; ctx.fillRect(-7, -3.4, 25, .9);
+    } else if (s.kind === 'knife') {
       ctx.fillStyle = '#0006'; ctx.fillRect(-10, 12, 20, 3);
       ctx.fillStyle = '#2b2b33'; ctx.fillRect(-11, -2, 7, 4);
       ctx.fillStyle = '#dfe6ee'; poly(ctx, [-4, -3, 12, 0, -4, 3]);
@@ -2027,7 +2048,7 @@ function consoleHtml() {
   const btns = CFG.run.bosses.map(id => {
     const rec = board.bosses.find(b => b.id === id);
     return `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>${rec && rec.time_ms ? `Record ${fmtTime(rec.time_ms)} · ${esc(rec.name)}` : 'No record yet'}</small></button>`;
-  }).join('') + CFG.preview.map(id => `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>Preview · no fight yet</small></button>`).join('');
+  }).join('') + CFG.preview.map(id => `<button type="button" data-boss="${esc(id)}">${esc(bossName(id))}<small>Preview · not timed yet</small></button>`).join('');
   return `<div class="lb"><p>Teleport to one boss. Your time goes on the boss records, not the full-run leaderboard.</p>` +
     `<div class="wbtns">${btns}</div><button type="button" class="wdone" id="wdone">Cancel  [E]</button></div>`;
 }
@@ -2251,36 +2272,146 @@ const doorNear = side => clamp(1 - (Math.hypot(player.x - (side > 0 ? A.w - W : 
 const atDoor = side => Math.abs(player.y - D.y) < D.h / 2 - 4 &&
   (side > 0 ? player.x >= A.w - W - player.r - .5 : player.x <= W + player.r + .5);
 
-// Nispy, The Chef: just stands in his kitchen for now, watching you, knife low. Bullets thud into him but do nothing.
-const NC = CFG.nispy, NISPY_BOX = { top: 182, hw: 22 };
+// Nispy, The Chef. Walks around his kitchen; at 66% he leaps to the middle and sweeps a line of knives through a full
+// circle (spin); at 33% he leaps back to the middle for the blade flurry (rings of knives, each shifted half a gap).
+const NC = CFG.nispy, NJ = NC.jump, NS = NC.spin, NF = NC.flurry, NISPY_BOX = { top: 182, hw: 22 };
+const NISPY_MID = { x: A.w / 2, y: A.h / 2 + 30 };
 const nispy = {
-  x: NC.x, y: NC.y, scale: NC.scale, maxHp: 1, hp: 1, hitT: 0, down: 0, z: 0, dir: 1,
-  get airborne() { return false; },
-  get cx() { return this.x; }, get cy() { return this.y - 80 * this.scale; }, get r() { return 30 * this.scale; },
-  hitTest(b) { return boxHit(b, this.x, this.y - NISPY_BOX.top * this.scale, this.y, NISPY_BOX.hw * this.scale); },
-  reset() { Object.assign(this, { x: NC.x, y: NC.y, hitT: 0, down: 0, dir: 1 }); },
-  hit() { this.hitT = .07; return true; },
-  kill() {},
+  x: NC.x, y: NC.y, scale: NC.scale, maxHp: NC.hp, hp: NC.hp, hitT: 0, down: 0, z: 0, dir: 1,
+  state: 'walk', st: 0, walkT: 1.5, dest: null, p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0,
+  get airborne() { return this.z > 30; },
+  get cx() { return this.x; }, get cy() { return this.y - this.z - 80 * this.scale; }, get r() { return 30 * this.scale; },
+  get throwY() { return this.y - 40 * this.scale; },   // knives leave from his waist
+  hitTest(b) { return boxHit(b, this.x, this.y - this.z - NISPY_BOX.top * this.scale, this.y - this.z, NISPY_BOX.hw * this.scale); },
+  reset() {
+    Object.assign(this, { x: NC.x, y: NC.y, hp: this.maxHp, hitT: 0, down: 0, z: 0, dir: 1, state: 'walk', st: 0, walkT: 1.5, dest: null,
+      p1: false, p2: false, next: null, from: null, a: 0, sd: 1, turned: 0, shotT: 0, hand: 1, wave: 0 });
+    shots.length = 0;
+  },
+  hit(b) {
+    if (this.down || this.z > 30) return false;
+    this.hp = Math.max(0, this.hp - b.dmg); this.hitT = .07;
+    pops.push({ x: this.cx + (Math.random() - .5) * 30, y: this.cy - 70, t: .6, txt: b.dmg });
+    if (this.hp === 0) this.die();
+    return true;
+  },
+  die() { this.down = .001; this.z = 0; shots.length = 0; this.state = 'dead'; bossDefeated('nispy'); },
+  kill() { if (!this.down) { this.hp = 0; this.die(); } },
+  set(state) { this.state = state; this.st = 0; },
+  spot() {
+    const m = 110; let p;
+    for (let i = 0; i < 30; i++) { p = { x: m + Math.random() * (A.w - 2 * m), y: m + 40 + Math.random() * (A.h - 2 * m - 80) }; if (!pathBlocked(this.x, this.y, p.x, p.y, 20)) break; }
+    return p;
+  },
+  walkOn() { const [a, b] = NC.walkTime; this.walkT = a + Math.random() * (b - a); this.dest = null; this.set('walk'); },
+  leap(next) { this.from = { x: this.x, y: this.y }; this.next = next; shots.length = 0; this.set('jump'); },
+  toPlayer() { return Math.atan2(player.y - 12 - this.throwY, player.x - this.x); },
+  throwKnife(a, speed, dmg) {
+    const side = (this.hand = -this.hand) * 9;   // alternate hands: a little to one side, then the other
+    const x = this.x - Math.sin(a) * side, y = this.throwY + Math.cos(a) * side * .5;
+    shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, a, dmg, kind: 'chefknife', r: 8 });
+  },
   update(dt) {
     this.hitT -= dt;
-    if (Math.abs(player.x - this.x) > 6) this.dir = player.x < this.x ? -1 : 1;
-    const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
-    if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
+    if (this.down) { this.down += dt; return; }
+    this.st += dt; const st = this.st;
+    switch (this.state) {
+      case 'walk': {
+        if (!this.p1 && this.hp <= this.maxHp * NS.at) { this.p1 = true; this.leap('spinAim'); break; }
+        if (!this.p2 && this.hp <= this.maxHp * NF.at) { this.p2 = true; this.leap('flurryAim'); break; }
+        if (!this.dest || Math.hypot(this.dest.x - this.x, this.dest.y - this.y) < 8) this.dest = this.spot();
+        const dx = this.dest.x - this.x, dy = this.dest.y - this.y, d = Math.hypot(dx, dy) || 1;
+        this.x += dx / d * NC.walkSpeed * dt; this.y += dy / d * NC.walkSpeed * dt;
+        break;
+      }
+      case 'jump': {   // arc to the middle of the room, can't be hit up in the air
+        const k = clamp(st / NJ.time), e = k * k * (3 - 2 * k);
+        this.x = this.from.x + (NISPY_MID.x - this.from.x) * e; this.y = this.from.y + (NISPY_MID.y - this.from.y) * e;
+        this.z = Math.sin(Math.PI * k) * NJ.height;
+        if (k >= 1) {
+          this.z = 0; shake = Math.max(shake, .3);
+          if (this.next === 'spinAim') { this.sd = Math.random() < .5 ? -1 : 1; this.a = this.toPlayer() - this.sd * NS.lead; }
+          this.set(this.next);
+        }
+        break;
+      }
+      case 'spinAim': if (st >= NS.aim) { this.turned = 0; this.shotT = 0; this.set('spin'); } break;
+      case 'spin': {   // the line sweeps round at a steady speed, one knife every NS.rate seconds
+        const w = TAU / NS.turn * dt; this.a += this.sd * w; this.turned += w;
+        for (this.shotT -= dt; this.shotT <= 0; this.shotT += NS.rate) this.throwKnife(this.a, NS.speed, NS.damage);
+        if (this.turned >= TAU) this.walkOn();
+        break;
+      }
+      case 'flurryAim': if (st >= NF.aim) { this.wave = 0; this.set('flurry'); } break;
+      case 'flurry': {   // rings of knives, every other ring turned half a gap so the openings alternate
+        if (st >= this.wave * NF.gap && this.wave < NF.waves) {
+          const off = this.toPlayer() + (this.wave % 2 ? Math.PI / NF.count : 0);   // even rings put a gap on you, odd rings a knife
+          for (let i = 0; i < NF.count; i++) this.throwKnife(off + Math.PI / NF.count + i * TAU / NF.count, NF.speed, NF.damage);
+          this.wave++; shake = Math.max(shake, .08);
+        }
+        if (st >= NF.waves * NF.gap + .4) this.walkOn();
+        break;
+      }
+    }
+    if (!this.z) for (const b of roomSolids()) pushOut(this, 18, b);
+    if (this.state === 'walk' && Math.abs(player.x - this.x) > 6) this.dir = player.x < this.x ? -1 : 1;
+    if (this.z < 30) {
+      const by = this.y - 30 * this.scale, px = player.x - this.x, py = player.y - by, pd = Math.hypot(px, py), min = 22 * this.scale + player.r;
+      if (pd < min && pd > 0) { player.x = this.x + px / pd * min; player.y = by + py / pd * min; }
+    }
   },
-  drawMarker() {},
+  // telegraphs on the floor: the line the spin starts on, then the knife line itself
+  drawMarker() {
+    if (this.state === 'spinAim' || this.state === 'spin') {
+      const k = this.state === 'spinAim' ? clamp(this.st / NS.aim) : 1, L = 1200;
+      ctx.save(); ctx.strokeStyle = `rgba(255,138,42,${this.state === 'spin' ? .25 : .2 + .5 * k})`; ctx.lineWidth = this.state === 'spin' ? 2 : 3;
+      if (this.state === 'spinAim') ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.moveTo(this.x, this.throwY); ctx.lineTo(this.x + Math.cos(this.a) * L, this.throwY + Math.sin(this.a) * L); ctx.stroke();
+      if (this.state === 'spinAim') {   // an arrow showing which way it will turn
+        const r = 70, a0 = this.a, a1 = this.a + this.sd * 1.2;
+        ctx.setLineDash([]); ctx.beginPath(); ctx.ellipse(this.x, this.throwY, r, r * .6, 0, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke();
+        const ex = this.x + Math.cos(a1) * r, ey = this.throwY + Math.sin(a1) * r * .6;
+        ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(ex, ey, 6, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (this.state === 'flurryAim') {
+      const k = clamp(this.st / NF.aim);
+      ctx.strokeStyle = `rgba(255,138,42,${.6 * (1 - k)})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y, 40 + k * 400, (40 + k * 400) * .6, 0, 0, TAU); ctx.stroke();
+    }
+  },
+  pose() {
+    if (this.state === 'spin' || this.state === 'flurry') return this.hand > 0 ? 'dualA' : 'dualB';
+    if (this.state === 'spinAim' || this.state === 'flurryAim') return 'dualA';
+    if (this.state === 'jump') return 'raise';
+    return 'low';
+  },
   draw() {
-    const { x, y, scale: s } = this;
-    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s, 10 * s, 0, 0, TAU); ctx.fill();
-    ctx.save(); ctx.translate(x, y); ctx.scale(this.dir, 1);
-    drawNispy(ctx, 0, 0, s, now, this.hitT, 0, 'low');
+    const { x, y, z, scale: s } = this, fade = this.down ? clamp(1 - this.down / 1.5) : 1;
+    if (fade <= .01) return;
+    ctx.save(); ctx.globalAlpha = fade;
+    const sh = 1 - Math.min(z, 600) / 600 * .7;
+    ctx.fillStyle = '#0007'; ctx.beginPath(); ctx.ellipse(x, y, 34 * s * sh, 10 * s * sh, 0, 0, TAU); ctx.fill();
+    ctx.translate(x, y - z);
+    // spinning: he turns with the line of knives (front view faces down the screen)
+    const spin = this.state === 'spin' || this.state === 'spinAim' ? (this.a - Math.PI / 2) / TAU : 0;
+    if (!spin) ctx.scale(this.dir, 1);
+    drawNispy(ctx, 0, 0, s, now, this.hitT, spin, this.pose());
     ctx.restore();
   },
   drawHud() {
     const bw = 560, bx = (A.w - bw) / 2, by = 54;
     txt('NISPY, THE CHEF', A.w / 2, by - 8, { fill: '#f1e6d6' });
     ctx.fillStyle = '#000b'; ctx.fillRect(bx - 3, by - 3, bw + 6, 16);
-    ctx.fillStyle = '#ff8a2a'; ctx.fillRect(bx, by, bw, 10);
-    txt('PREVIEW: NO MOVES YET. THE LEFT DOOR TAKES YOU BACK', A.w / 2, by + 30, { font: '10px Silkscreen, monospace', fill: '#ffb070' });
+    ctx.fillStyle = '#4a2a14'; ctx.fillRect(bx, by, bw, 10);
+    ctx.fillStyle = '#ff8a2a'; ctx.fillRect(bx, by, bw * this.hp / this.maxHp, 10);
+    ctx.fillStyle = '#000a'; ctx.fillRect(bx + bw * NS.at - 1, by, 2, 10); ctx.fillRect(bx + bw * NF.at - 1, by, 2, 10);   // breakpoints
+    const banner = this.down && this.down < 2.5 ? ['CHEF DOWN', '#ffc94a'] : player.dead ? ['SLICED', '#ff6b5a'] : null;
+    if (banner) {
+      ctx.fillStyle = '#000a'; ctx.fillRect(0, A.h / 2 - 50, A.w, 100);
+      txt(banner[0], A.w / 2, A.h / 2 + 15, { font: '700 44px Silkscreen, monospace', fill: banner[1] });
+    }
   }
 };
 
@@ -2289,7 +2420,7 @@ const nispy = {
 const BOSSES = {
   tidebreaker: { ent: gomel, room: 'tide', intro: drawTideIntro, door: ['95,240,255', '#8ff6ff'] },
   vibe: { ent: graycen, room: 'vibe', intro: drawVibeIntro, door: ['232,67,79', '#ff8a8a'] },
-  nispy: { ent: nispy, room: 'nispy', intro: drawNispyIntro, door: ['255,138,42', '#ffb070'], preview: true }   // preview: no fight, no timer
+  nispy: { ent: nispy, room: 'nispy', intro: drawNispyIntro, door: ['255,138,42', '#ffb070'], preview: true }   // preview: not in a full run, no timer
 };
 let bossId = 'tidebreaker', B = gomel, cleared = 0, exitL = 0, exitR = 0, introBoss = 'tidebreaker';
 const nextBoss = id => CFG.run.bosses[CFG.run.bosses.indexOf(id) + 1];
@@ -2407,7 +2538,7 @@ function enterIntro(id = lobbyTarget()) { introBoss = id; scene = 'intro'; clear
 function enterBoss(id = 'tidebreaker', mode = 'full') {
   const keepHp = run && !run.end && run.mode === 'full' && mode === 'full' && run.kills.length && !run.cur;
   scene = 'boss'; bossId = id; B = BOSSES[id].ent; cleared = 0; exitL = exitR = 0;
-  if (BOSSES[id].preview) { dropRun(); cleared = 1.3; } else enterBossRun(id, mode);
+  if (BOSSES[id].preview) dropRun(); else enterBossRun(id, mode);
   clearFx(); B.reset();
   if (!keepHp) player.hp = CFG.player.maxHp;
   player.dead = 0; player.inv = 0; player.x = A.w / 2; player.y = A.h - 90; player.face = { x: 0, y: -1 };
